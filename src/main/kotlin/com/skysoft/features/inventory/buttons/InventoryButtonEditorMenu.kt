@@ -165,6 +165,7 @@ internal class InventoryButtonEditorMenu(
                         beginRename(presetIndex)
                     } else if (config().activePreset != presetIndex) {
                         config().switchPreset(presetIndex)
+                        InventoryButtonGroups.collapseAll()
                         InventoryButtonIcons.clearIconCache()
                         onLayoutChanged()
                     }
@@ -205,6 +206,7 @@ internal class InventoryButtonEditorMenu(
             PendingAction.ResetSlots -> config().replaceActiveButtons(InventoryButtonDefaults.create())
             is PendingAction.Import -> config().replaceActiveButtons(action.buttons)
         }
+        InventoryButtonGroups.collapseAll()
         InventoryButtonIcons.clearIconCache()
         onLayoutChanged()
         pendingAction = null

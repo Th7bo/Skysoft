@@ -17,6 +17,7 @@ import com.skysoft.mixin.AbstractContainerScreenAccessor
 import com.skysoft.utils.ColorUtilities.withAlpha
 import com.skysoft.utils.MinecraftClient
 import com.skysoft.utils.MinecraftInput
+import com.skysoft.utils.SoundUtilities
 import com.skysoft.utils.gui.Rect
 import com.skysoft.utils.input.InputHandlingResult
 import com.skysoft.utils.input.InputUtilities
@@ -79,7 +80,15 @@ object InventoryButtonManager {
         var hovered: InventoryButtonConfig? = null
         for (placement in placements) {
             val hoveredNow = placement.bounds.contains(mouseX, mouseY)
-            drawButton(context, placement.bounds.x, placement.bounds.y, placement.button, active = true, hovered = hoveredNow)
+            drawButton(
+                context,
+                placement.bounds.x,
+                placement.bounds.y,
+                placement.button,
+                active = true,
+                hovered = hoveredNow,
+                selected = InventoryButtonGroups.isExpanded(placement.button.toggleGroup),
+            )
             if (hoveredNow) hovered = placement.button
         }
 
@@ -94,9 +103,13 @@ object InventoryButtonManager {
             hoveredMillis = now
         }
         if (now - hoveredMillis >= config.details.tooltipDelay) {
-            val command = displayCommand(hovered.command)
             val tooltip = buildList {
-                add(Component.literal(command).withStyle(ChatFormatting.GRAY))
+                if (hovered.isGroupToggle()) {
+                    add(Component.literal(InventoryButtonGroups.toggleDescription(hovered)).withStyle(ChatFormatting.GRAY))
+                }
+                if (hovered.command.isNotBlank()) {
+                    add(Component.literal(displayCommand(hovered.command)).withStyle(ChatFormatting.GRAY))
+                }
                 if (hovered.requiredKey != MinecraftInput.NO_BINDING) {
                     add(
                         Component.literal("Hold ${InputUtilities.bindingName(hovered.requiredKey)} to use")
@@ -119,15 +132,24 @@ object InventoryButtonManager {
     fun handleMouseRelease(screen: AbstractContainerScreen<*>, click: MouseButtonEvent): InputHandlingResult =
         activateButtonAtClick(screen, click, InventoryButtonClickType.MOUSE_UP)
 
-    fun placements(screen: AbstractContainerScreen<*>, includeInactive: Boolean): List<ButtonPlacement> {
+    fun placements(
+        screen: AbstractContainerScreen<*>,
+        includeInactive: Boolean,
+        includeHiddenGroups: Boolean = includeInactive,
+    ): List<ButtonPlacement> {
         val reserved = ItemListController.reservedBounds(screen)
-        return placements(canvas(screen), includeInactive)
+        return placements(canvas(screen), includeInactive, includeHiddenGroups)
             .filterNot { placement -> reserved?.intersects(placement.bounds) == true }
     }
 
-    internal fun placements(canvas: InventoryButtonCanvas, includeInactive: Boolean): List<ButtonPlacement> =
+    internal fun placements(
+        canvas: InventoryButtonCanvas,
+        includeInactive: Boolean,
+        includeHiddenGroups: Boolean = includeInactive,
+    ): List<ButtonPlacement> =
         config.buttons.mapIndexedNotNull { index, button ->
             if (!includeInactive && !button.isActive()) return@mapIndexedNotNull null
+            if (!includeHiddenGroups && !InventoryButtonGroups.isVisible(button)) return@mapIndexedNotNull null
             if (button.playerInvOnly && !canvas.playerInventory) return@mapIndexedNotNull null
             val bounds = InventoryButtonLayout.buttonBounds(canvas, button)
             if (canvas.overlapsContainer(bounds)) return@mapIndexedNotNull null
@@ -256,7 +278,12 @@ object InventoryButtonManager {
         ) {
             return InputHandlingResult.IGNORED
         }
-        if (screen.menu.carried.isEmpty) executeCommand(placement.button.command)
+        if (!screen.menu.carried.isEmpty) return InputHandlingResult.CONSUMED
+        if (placement.button.isGroupToggle()) {
+            SoundUtilities.playClickSound()
+            InventoryButtonGroups.toggle(placement.button, config.buttons)
+        }
+        executeCommand(placement.button.command)
         return InputHandlingResult.CONSUMED
     }
 
@@ -303,7 +330,7 @@ private fun drawButtonContents(
 ) {
     InventoryButtonManager.drawButtonBackground(context, 0, 0, button.backgroundIndex, active, hovered, selected)
     if (active) {
-        val icon = button.icon?.takeIf { it.isNotBlank() }
+        val icon = button.icon?.takeIf { it.isNotBlank() } ?: groupToggleFallbackIcon(button)
         val stack = icon?.let(InventoryButtonIcons::iconStack)
         if (stack != null && !stack.isEmpty) {
             context.item(stack, 1, 1)
@@ -314,6 +341,11 @@ private fun drawButtonContents(
         val color = if (hovered || selected) 0xFFFFFFFF.toInt() else 0xFFCCCCCC.toInt()
         context.text(Minecraft.getInstance().font, "+", ADD_ICON_X_OFFSET, ADD_ICON_Y_OFFSET, color, false)
     }
+}
+
+private fun groupToggleFallbackIcon(button: InventoryButtonConfig): String? {
+    if (!button.isGroupToggle() || button.command.isNotBlank()) return null
+    return if (InventoryButtonGroups.isExpanded(button.toggleGroup)) "text:-" else "text:+"
 }
 
 private fun drawFallbackIcon(context: GuiGraphicsExtractor, command: String, icon: String?) {

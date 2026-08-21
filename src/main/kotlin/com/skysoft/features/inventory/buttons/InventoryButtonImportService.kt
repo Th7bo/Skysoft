@@ -47,6 +47,7 @@ internal object InventoryButtonImportService {
         config.settings.clickType = snapshot.clickType
         config.details.tooltipDelay = snapshot.tooltipDelay
         SkysoftConfigGui.config().saveNow()
+        InventoryButtonGroups.collapseAll()
         InventoryButtonIcons.clearIconCache()
         undoSnapshot = null
         return true
@@ -79,6 +80,7 @@ internal object InventoryButtonImportService {
         plan.read.settings.clickType?.let { config.settings.clickType = it }
         plan.read.settings.tooltipDelay?.let { config.details.tooltipDelay = it }
         SkysoftConfigGui.config().saveNow()
+        InventoryButtonGroups.collapseAll()
         InventoryButtonIcons.clearIconCache()
         pendingPlan = null
     }

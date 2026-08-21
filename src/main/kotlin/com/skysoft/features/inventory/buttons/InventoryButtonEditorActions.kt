@@ -26,6 +26,8 @@ private data class InventoryButtonEditorValue(
     val requiredKey: Int,
     val scale: Float,
     val isUserCreated: Boolean?,
+    val group: Int,
+    val toggleGroup: Int,
 )
 
 private fun InventoryButtonConfig.editorValue(): InventoryButtonEditorValue = InventoryButtonEditorValue(
@@ -40,6 +42,8 @@ private fun InventoryButtonConfig.editorValue(): InventoryButtonEditorValue = In
     requiredKey,
     scale,
     isUserCreated,
+    group,
+    toggleGroup,
 )
 
 internal enum class InventoryButtonResetShortcutResult {

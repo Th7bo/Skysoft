@@ -93,7 +93,7 @@ internal class InventoryButtonEditorGeometry(
 
     companion object {
         private const val PANEL_WIDTH = 196
-        private const val PANEL_HEIGHT = 318
+        private const val PANEL_HEIGHT = 354
         private const val PANEL_MARGIN = 8
         private const val PREVIEW_PLACEMENT_GAP_FALLBACK = 2
 
