@@ -2,6 +2,7 @@ package com.skysoft.gui.tooltip
 
 import com.skysoft.config.SkysoftConfigGui
 import com.skysoft.config.TooltipScrollConfig
+import com.skysoft.mixin.AbstractContainerScreenAccessor
 import com.skysoft.mixin.ClientTextTooltipAccessor
 import com.skysoft.utils.MinecraftClient
 import com.skysoft.utils.gui.Rect
@@ -10,6 +11,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner
 import net.minecraft.util.FormattedCharSequence
@@ -219,33 +221,6 @@ object TooltipViewport {
 
     private fun isKeyDown(key: Int): Boolean = InputUtilities.isBindingDown(key)
 
-    /**
-     * Identifies the hovered tooltip well enough to notice that a different one took its place. Text styles are left
-     * out on purpose: chroma and other animated colors change every frame, and treating that as a new tooltip would
-     * reset the panned position before the wheel could ever move it.
-     */
-    private fun tooltipIdentity(font: Font, components: List<ClientTooltipComponent>): Int {
-        var result = 1
-        for (component in components) {
-            result = HASH_MULTIPLIER * result + component.javaClass.hashCode()
-            result = HASH_MULTIPLIER * result + component.getWidth(font)
-            result = HASH_MULTIPLIER * result + component.getHeight(font)
-            if (component is ClientTextTooltipAccessor) {
-                result = HASH_MULTIPLIER * result + textIdentity(component.skysoftGetText())
-            }
-        }
-        return result
-    }
-
-    private fun textIdentity(text: FormattedCharSequence): Int {
-        var result = 1
-        text.accept { _, _, codePoint ->
-            result = HASH_MULTIPLIER * result + codePoint
-            true
-        }
-        return result
-    }
-
     private fun config(): TooltipScrollConfig = SkysoftConfigGui.config().inventory.tooltipScroll
 
     private class PanSession(
@@ -437,13 +412,54 @@ object TooltipViewport {
 
     private const val VISIBILITY_GRACE_NANOS = 250_000_000L
     private const val ANCHOR_TOLERANCE = 12
-    private const val HASH_MULTIPLIER = 31
     private const val PERCENT_SCALE = 100.0
     private const val SETTLE_TOLERANCE = 0.05
 }
 
 private fun isTooltipScrollEnabledForScreen(screen: Screen?, isEnabledInChat: Boolean): Boolean =
     screen !is TooltipScrollExcludedScreen && (screen !is ChatScreen || isEnabledInChat)
+
+/**
+ * Identifies the hovered tooltip well enough to notice that a different one took its place.
+ *
+ * The hovered slot is the real answer wherever there is one: a tooltip's text is not stable while it is on screen -
+ * chroma recolors lines every frame, and fuel counters, timers and price lookups rewrite them as they update - and
+ * every such rewrite used to read as a new tooltip and reset the panned position, which with Start On Top pinned the
+ * tooltip back to the top of the screen faster than the wheel could move it. Text is only the fallback for tooltips
+ * that belong to no slot.
+ */
+private fun tooltipIdentity(font: Font, components: List<ClientTooltipComponent>): Int =
+    hoveredSlotIdentity() ?: textualIdentity(font, components)
+
+private fun hoveredSlotIdentity(): Int? {
+    val screen = MinecraftClient.screen() as? AbstractContainerScreen<*> ?: return null
+    val slot = (screen as AbstractContainerScreenAccessor).skysoftGetHoveredSlot() ?: return null
+    val stack = slot.item
+    if (stack.isEmpty) return null
+    return HASH_MULTIPLIER * (HASH_MULTIPLIER + slot.index) + stack.item.hashCode()
+}
+
+private fun textualIdentity(font: Font, components: List<ClientTooltipComponent>): Int {
+    var result = 1
+    for (component in components) {
+        result = HASH_MULTIPLIER * result + component.javaClass.hashCode()
+        result = HASH_MULTIPLIER * result + component.getWidth(font)
+        result = HASH_MULTIPLIER * result + component.getHeight(font)
+        if (component is ClientTextTooltipAccessor) {
+            result = HASH_MULTIPLIER * result + textIdentity(component.skysoftGetText())
+        }
+    }
+    return result
+}
+
+private fun textIdentity(text: FormattedCharSequence): Int {
+    var result = 1
+    text.accept { _, _, codePoint ->
+        result = HASH_MULTIPLIER * result + codePoint
+        true
+    }
+    return result
+}
 
 private fun zoomed(length: Int, zoom: Double): Int =
     if (zoom == 1.0) length else ceil(length * zoom).toInt()
@@ -452,6 +468,8 @@ private fun unzoomed(coordinate: Int, zoom: Double): Int =
     if (zoom == 1.0) coordinate else Math.round(coordinate / zoom).toInt()
 
 private fun edgeMargin(allowsOffScreen: Boolean): Int = if (allowsOffScreen) -OFF_SCREEN_SLACK else EDGE_GAP
+
+private const val HASH_MULTIPLIER = 31
 
 private const val EDGE_GAP = 4
 
