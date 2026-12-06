@@ -104,6 +104,18 @@ configure(targetProjects) {
         maven("https://repo.hypixel.net/repository/Hypixel/")
     }
 
+    // Minecraft now depends on Mojang's patched lwjgl-freetype (3.4.1-mojang-*), which only exists on
+    // libraries.minecraft.net, but Loom resolves org.lwjgl from Maven Central only. Compile against the upstream
+    // release instead; the game ships its own LWJGL at runtime, so only the compile classpath is affected.
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.lwjgl" && requested.version?.contains("-mojang-") == true) {
+                useVersion(requested.version!!.substringBefore("-mojang-"))
+                because("Mojang's patched LWJGL builds are not on Maven Central")
+            }
+        }
+    }
+
     extensions.configure<JavaPluginExtension> {
         toolchain.languageVersion.set(JavaLanguageVersion.of(javaVersion))
     }
