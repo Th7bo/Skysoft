@@ -33,11 +33,7 @@ class BetterTabConfig {
 
     @JvmField
     @field:Expose
-    val position = defaultBetterTabPosition().rememberDefault()
-
-    fun repairLoadedValues() {
-        position.rememberDefault(defaultBetterTabPosition())
-    }
+    val position = HudPosition(0, BETTER_TAB_DEFAULT_TOP_MARGIN, centerX = true, centerY = false).rememberDefault()
 }
 
 class BetterTabSettingsConfig {
@@ -109,8 +105,5 @@ class BetterTabDetailsConfig {
     val backgroundColor: Property<ChromaColour> =
         Property.of(ChromaColour.fromRGB(16, 16, 16, 0, 176))
 }
-
-private fun defaultBetterTabPosition() =
-    HudPosition(0, BETTER_TAB_DEFAULT_TOP_MARGIN, centerX = true, centerY = false)
 
 internal const val BETTER_TAB_DEFAULT_TOP_MARGIN = 7

@@ -7,13 +7,14 @@ import com.skysoft.features.combat.SkyBlockMobEntityMatcher
 import com.skysoft.features.combat.SkyBlockMobSignal
 import com.skysoft.utils.ColorUtilities.toColor
 import com.skysoft.utils.EntityUtilities.isVisibleToPlayer
+import com.skysoft.utils.PlayerUtilities.localPlayerLocation
 import com.skysoft.utils.SkysoftClientEvents
 import com.skysoft.utils.WorldVec
+import com.skysoft.utils.location
 import com.skysoft.utils.render.EntityHighlightRenderer
 import com.skysoft.utils.render.EntityHighlightTracker
 import com.skysoft.utils.render.SkysoftRenderContext
 import com.skysoft.utils.render.WorldRenderDispatcher
-import com.skysoft.utils.toWorldVec
 import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.LivingEntity
 import java.util.UUID
@@ -90,7 +91,7 @@ object SlayerTargetHighlighting {
     }
 
     private fun renderWorld(context: SkysoftRenderContext) {
-        val playerLocation = Minecraft.getInstance().player?.position()?.toWorldVec() ?: return
+        val playerLocation = localPlayerLocation() ?: return
         val visibleTargets = targets.filter { target -> target.entity?.isVisibleToPlayer() == true }
         val target = selectSlayerLineTarget(visibleTargets, playerLocation) ?: return
         context.drawLineToCrosshair(
@@ -113,22 +114,22 @@ object SlayerTargetHighlighting {
     private const val TARGET_SCAN_INTERVAL_TICKS = 4
 }
 
-internal data class SlayerHighlightTarget(
+private data class SlayerHighlightTarget(
     val kind: SlayerTargetKind,
     val location: WorldVec,
     val entity: LivingEntity?,
 ) {
-    fun currentLocation(): WorldVec = entity?.position()?.toWorldVec()?.let { position ->
+    fun currentLocation(): WorldVec = entity?.location?.let { position ->
         position + WorldVec(0.0, entity.bbHeight.toDouble() / 2.0, 0.0)
     } ?: location
 }
 
-internal enum class SlayerTargetKind {
+private enum class SlayerTargetKind {
     BOSS,
     MINIBOSS,
 }
 
-internal fun selectSlayerLineTarget(
+private fun selectSlayerLineTarget(
     targets: List<SlayerHighlightTarget>,
     playerLocation: WorldVec,
 ): SlayerHighlightTarget? {

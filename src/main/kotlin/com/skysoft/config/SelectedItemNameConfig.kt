@@ -1,13 +1,14 @@
 package com.skysoft.config
 
 import com.google.gson.annotations.Expose
+import com.skysoft.config.core.ConfigRepairable
 import com.skysoft.config.core.HudPosition
 import io.github.notenoughupdates.moulconfig.annotations.Accordion
 import io.github.notenoughupdates.moulconfig.annotations.ConfigEditorBoolean
 import io.github.notenoughupdates.moulconfig.annotations.ConfigEditorSlider
 import io.github.notenoughupdates.moulconfig.annotations.ConfigOption
 
-class SelectedItemNameConfig {
+class SelectedItemNameConfig : ConfigRepairable {
     @JvmField
     @field:Expose
     @field:ConfigOption(name = "Enabled", desc = "Customize the selected item name above the hotbar.")
@@ -29,10 +30,9 @@ class SelectedItemNameConfig {
 
     @JvmField
     @field:Expose
-    val position = defaultSelectedItemNamePosition().rememberDefault()
+    val position = HudPosition(0, DEFAULT_POSITION_Y, centerX = true, centerY = false).rememberDefault()
 
-    fun repairLoadedValues() {
-        position.rememberDefault(defaultSelectedItemNamePosition())
+    override fun repairLoadedValues() {
         details.backgroundOpacity = details.backgroundOpacity.coerceIn(MIN_BACKGROUND_OPACITY, MAX_BACKGROUND_OPACITY)
     }
 
@@ -41,8 +41,6 @@ class SelectedItemNameConfig {
         const val MAX_BACKGROUND_OPACITY = 100
     }
 }
-
-private fun defaultSelectedItemNamePosition() = HudPosition(0, DEFAULT_POSITION_Y, centerX = true, centerY = false)
 
 private const val DEFAULT_POSITION_Y = -47
 

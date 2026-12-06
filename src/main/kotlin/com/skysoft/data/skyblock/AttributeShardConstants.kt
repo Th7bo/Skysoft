@@ -49,22 +49,14 @@ internal object AttributeShardConstants {
 
     fun internalNameByAbilityName(abilityName: String): String? {
         if (!ensureLoaded()) return null
-        val constants = snapshot
         val cleanName = abilityName.trim()
-        val shardName = constants.attributeAbilityNameToShard[cleanName]
-            ?: constants.attributeDisplayNameToShard[cleanName]
-            ?: return null
-        return constants.attributeInfo[shardName]?.internalName
+        val shardName = snapshot.attributeAbilityNameToShard[cleanName] ?: shardByDisplayOrAbilityName(cleanName)
+        return shardName?.let(::internalNameByBazaarName)
     }
 
     fun internalNameByDisplayName(shardName: String): String? {
         if (!ensureLoaded()) return null
-        val constants = snapshot
-        val cleanName = shardName.trim().removeSuffix(" Shard").trim()
-        val bazaarName = constants.attributeDisplayNameToShard[cleanName]
-            ?: constants.attributeAbilityNameToShard[cleanName]
-            ?: return null
-        return constants.attributeInfo[bazaarName]?.internalName
+        return shardByDisplayOrAbilityName(shardName.trim().removeSuffix(" Shard").trim())?.let(::internalNameByBazaarName)
     }
 
     fun shardNameByInternalName(internalName: String): String? = snapshot.internalNameToShard[internalName]
@@ -177,7 +169,7 @@ internal object AttributeShardConstants {
     private const val CONSTANTS_RETRY_DELAY_MILLIS = 30_000L
 
     private fun String.normalizeAttributeShardInternalName(): String {
-        val normalized = uppercase(Locale.US).replace(':', '-')
+        val normalized = canonicalSkyBlockItemId(uppercase(Locale.US))
         val baseName = normalized.substringBefore(';')
         return if (baseName.startsWith("ATTRIBUTE_SHARD_")) "$baseName;1" else normalized
     }

@@ -2,6 +2,7 @@ package com.skysoft.features.inventory
 
 import com.skysoft.config.SkysoftConfigGui
 import com.skysoft.data.hypixel.HypixelLocationState
+import com.skysoft.features.inventory.storage.config
 import com.skysoft.utils.TextUtilities.cleanSkyBlockText
 import com.skysoft.utils.gui.nonPlayerSlots
 import com.skysoft.utils.render.LegacyTextRenderer
@@ -64,7 +65,6 @@ object ExperimentationTableHelper {
         }
     }
 
-    @JvmStatic
     fun displayStack(screen: AbstractContainerScreen<*>, slot: Slot?, stack: ItemStack): ItemStack {
         if (screen !== activeScreen || currentGame != ExperimentationGame.SUPERPAIRS) {
             return stack
@@ -74,7 +74,6 @@ object ExperimentationTableHelper {
         return superpairsMemory.rememberedCard(experimentSlot.index) ?: stack
     }
 
-    @JvmStatic
     fun renderSlot(screen: AbstractContainerScreen<*>, context: GuiGraphicsExtractor, slot: Slot) {
         if (screen !== activeScreen || slot !in experimentSlots) return
         val visual = state.visual(slot.index, slot.item.chronomatronTile()?.color) ?: return
@@ -121,7 +120,6 @@ object ExperimentationTableHelper {
         }
     }
 
-    @JvmStatic
     fun onScreenRemoved(screen: AbstractContainerScreen<*>) {
         if (screen === activeScreen) detach()
     }
@@ -141,7 +139,7 @@ object ExperimentationTableHelper {
     }
 }
 
-internal fun experimentationGameFromTitle(title: String): ExperimentationGame? =
+private fun experimentationGameFromTitle(title: String): ExperimentationGame? =
     when (EXPERIMENT_TITLE_PATTERN.matchEntire(title)?.groupValues?.get(1)) {
         "Chronomatron" -> ExperimentationGame.CHRONOMATRON
         "Ultrasequencer" -> ExperimentationGame.ULTRASEQUENCER

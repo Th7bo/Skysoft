@@ -49,7 +49,6 @@ object AnimatedDyeArmorCache {
         return repaired
     }
 
-    @JvmStatic
     fun observeWardrobeSelection(
         screen: AbstractContainerScreen<*>,
         slot: Slot?,
@@ -62,7 +61,6 @@ object AnimatedDyeArmorCache {
         armorSlots.zip(selectedStacks).forEach { (equipmentSlot, stack) -> remember(equipmentSlot, stack) }
     }
 
-    @JvmStatic
     fun displayStack(screen: AbstractContainerScreen<*>, slot: Slot?, stack: ItemStack): ItemStack {
         val inventoryMenu = Minecraft.getInstance().player?.inventoryMenu ?: return stack
         if (screen.menu !== inventoryMenu) return stack
@@ -75,7 +73,7 @@ object AnimatedDyeArmorCache {
         return displayStack(stack, stacks[equipmentSlot])
     }
 
-    internal fun displayStack(current: ItemStack, remembered: ItemStack?): ItemStack {
+    private fun displayStack(current: ItemStack, remembered: ItemStack?): ItemStack {
         if (!current.hasHiddenTooltip() || remembered == null || remembered.hasHiddenTooltip()) return current
         if (current.item != remembered.item || current.count != remembered.count) return current
         val itemId = current.skyBlockId() ?: return current
@@ -103,7 +101,7 @@ object AnimatedDyeArmorCache {
     )
 }
 
-internal fun wardrobeArmorSlotIndexes(title: String, selectorIndex: Int, selectorName: String): List<Int>? {
+private fun wardrobeArmorSlotIndexes(title: String, selectorIndex: Int, selectorName: String): List<Int>? {
     if (!WARDROBE_TITLE.matches(title) || selectorIndex !in WARDROBE_SELECTORS || !WARDROBE_READY.matches(selectorName)) {
         return null
     }

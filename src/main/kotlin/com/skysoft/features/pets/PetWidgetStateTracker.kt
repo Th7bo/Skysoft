@@ -43,12 +43,6 @@ object PetWidgetStateTracker {
     private val isCurrentWidgetState: Boolean
         get() = TabListApi.isSkyBlockDataLoaded && tabSessionId == TabListApi.sessionId
 
-    /**
-     * Whether the equipped pet's overflow XP is actually put on screen. The widget reads MAX instead of a number for a
-     * maxed pet with overflow XP turned off, which costs an exact XP read but nothing else, so nagging about it - and
-     * replacing the whole display with that nag - is only worth it when the missing number was going to be shown.
-     * Exp-share pets are not considered: their overflow XP comes from stored pet data, not this widget line.
-     */
     private val requiresOverflowXp: Boolean
         get() = SkysoftConfigGui.config().pets.display.text.equippedPet.let { textConfig ->
             val enabledTexts = textConfig.enabledTexts.get()

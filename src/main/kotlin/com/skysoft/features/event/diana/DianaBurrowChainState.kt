@@ -4,7 +4,6 @@ import com.skysoft.data.ProfileStorage
 import com.skysoft.data.ProfileStorageApi
 import com.skysoft.data.hypixel.SkyBlockProfileId
 import com.skysoft.data.hypixel.SkyBlockProfileApi
-import com.skysoft.utils.ChangeResult
 
 internal object DianaBurrowChainState {
     private val states = mutableListOf<ActiveDianaBurrowChain>()
@@ -22,25 +21,23 @@ internal object DianaBurrowChainState {
     fun onProgress(
         progress: DianaBurrowProgress?,
         completedTarget: DianaBurrowTarget?,
-        now: Long = System.currentTimeMillis(),
+        now: Long,
     ) {
         progress ?: return
-        val removed = removeStateForTarget(completedTarget) == ChangeResult.CHANGED
-        val pruned = pruneExpiredStates(now) == ChangeResult.CHANGED
+        val removed = removeStateForTarget(completedTarget)
+        val pruned = pruneExpiredStates(now)
         if (removed || pruned) savePersistentStates(now)
     }
 
     fun onNextTargetAssigned(
         target: DianaBurrowTarget,
         progress: DianaBurrowProgress?,
-        now: Long = System.currentTimeMillis(),
+        now: Long,
     ) {
         progress ?: return
         if (progress.isComplete) return
         pruneExpiredStates(now)
-        states.removeAll { chain ->
-            chain.nextTargetId == target.targetId || chain.sameBlockStartTargetId == target.targetId
-        }
+        states.removeAll { chain -> chain.involves(target.targetId) }
         states += ActiveDianaBurrowChain(
             completed = progress.completed,
             total = progress.total,
@@ -53,7 +50,7 @@ internal object DianaBurrowChainState {
     fun onTargetReplaced(
         previous: DianaBurrowTarget?,
         replacement: DianaBurrowTarget?,
-        now: Long = System.currentTimeMillis(),
+        now: Long,
     ) {
         previous ?: return
         replacement ?: return
@@ -76,7 +73,7 @@ internal object DianaBurrowChainState {
         if (changed) savePersistentStates(now)
     }
 
-    fun onTreasureCompleted(target: DianaBurrowTarget?, now: Long = System.currentTimeMillis()): DianaBurrowTarget? {
+    fun onTreasureCompleted(target: DianaBurrowTarget?, now: Long): DianaBurrowTarget? {
         target ?: return null
         pruneExpiredStates(now)
         val state = stateForTarget(target) ?: return null
@@ -124,17 +121,11 @@ internal object DianaBurrowChainState {
     }
 
     private fun stateForTarget(target: DianaBurrowTarget): ActiveDianaBurrowChain? =
-        states.firstOrNull { chain ->
-            chain.nextTargetId == target.targetId || chain.sameBlockStartTargetId == target.targetId
-        }
+        states.firstOrNull { chain -> chain.involves(target.targetId) }
 
-    private fun removeStateForTarget(target: DianaBurrowTarget?): ChangeResult {
-        target ?: return ChangeResult.UNCHANGED
-        return ChangeResult.from(
-            states.removeAll { chain ->
-                chain.nextTargetId == target.targetId || chain.sameBlockStartTargetId == target.targetId
-            },
-        )
+    private fun removeStateForTarget(target: DianaBurrowTarget?): Boolean {
+        target ?: return false
+        return states.removeAll { chain -> chain.involves(target.targetId) }
     }
 
     private fun replaceState(previous: ActiveDianaBurrowChain, replacement: ActiveDianaBurrowChain) {
@@ -146,8 +137,8 @@ internal object DianaBurrowChainState {
         }
     }
 
-    private fun pruneExpiredStates(now: Long): ChangeResult =
-        ChangeResult.from(states.removeAll { chain -> now - chain.savedAtMillis > CHAIN_RESTORE_WINDOW_MILLIS })
+    private fun pruneExpiredStates(now: Long): Boolean =
+        states.removeAll { chain -> now - chain.savedAtMillis > CHAIN_RESTORE_WINDOW_MILLIS }
 
     private fun savePersistentStates(now: Long) {
         val restorableTargetIds = restorableTargetIds()
@@ -175,11 +166,6 @@ internal object DianaBurrowChainState {
                 sameBlockStartTargetId = chain.sameBlockStartTargetId,
             )
         }
-        val first = statesToSave.first()
-        data.completed = first.completed
-        data.total = first.total
-        data.nextTargetId = first.nextTargetId
-        data.sameBlockStartTargetId = first.sameBlockStartTargetId
     }
 
     private fun clearPersistentState() {
@@ -236,6 +222,9 @@ private data class ActiveDianaBurrowChain(
     val savedAtMillis: Long,
 ) {
     val isNextStepComplete: Boolean = completed + 1 >= total
+
+    fun involves(targetId: Long): Boolean =
+        nextTargetId == targetId || sameBlockStartTargetId == targetId
 
     fun hasRestorableTarget(targetIds: Set<Long>): Boolean =
         nextTargetId in targetIds || sameBlockStartTargetId in targetIds

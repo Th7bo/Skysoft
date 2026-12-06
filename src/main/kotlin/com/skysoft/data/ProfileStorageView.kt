@@ -8,7 +8,6 @@ import java.util.UUID
 
 interface ProfileStorageView {
     val players: Map<String, PlayerSpecific>
-    val profiles: Map<String, ProfileSpecific>
 
     interface PlayerSpecific {
         val profiles: Map<String, ProfileSpecific>
@@ -16,7 +15,6 @@ interface ProfileStorageView {
     }
 
     interface ProfileSpecific {
-        val profileName: String
         val pets: List<StoredPetData>
         val expSharePets: List<UUID?>
         val currentPetUuid: UUID?
@@ -134,10 +132,6 @@ interface ProfileStorageView {
 
     interface DianaBurrowChainData {
         val savedAtMillis: Long
-        val completed: Int
-        val total: Int
-        val nextTargetId: Long
-        val sameBlockStartTargetId: Long
         val activeTargets: List<DianaBurrowChainTargetData>
         fun isUsable(): Boolean
     }
@@ -210,7 +204,6 @@ interface ProfileStorageView {
     interface SlotBindingData {
         val firstSlot: Int
         val secondSlot: Int
-        fun isValid(): Boolean
     }
 
     interface AttributeShardData {

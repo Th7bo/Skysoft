@@ -21,15 +21,18 @@ object SkysoftMoulConfigGuis {
         return MoulConfigEditor(categoriesForGame(processor.allCategories, game), config)
     }
 
-    fun <T : Config> processConfig(config: T): MoulConfigProcessor<T> {
+    fun <T : Config> processConfig(config: T, isSaved: Boolean = true): MoulConfigProcessor<T> {
         val processor = MoulConfigProcessor(config)
         addProcessors(processor)
-        ConfigProcessorDriver(processor).apply { warnForPrivateFields = false }.processConfig(config)
+        ConfigProcessorDriver(processor).apply {
+            warnForPrivateFields = false
+            checkExpose = isSaved
+        }.processConfig(config)
         processor.requireFinalized()
         return processor
     }
 
-    fun addProcessors(processor: MoulConfigProcessor<*>) {
+    private fun addProcessors(processor: MoulConfigProcessor<*>) {
         BuiltinMoulConfigGuis.addProcessors(processor)
         processor.registerConfigEditor(ConfigEditorUpdate::class.java) { option, _ ->
             SkysoftUpdateEditor(option)

@@ -5,12 +5,11 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonParser
 import com.google.gson.annotations.Expose
 import com.skysoft.SkysoftMod
+import com.skysoft.config.core.rememberHudPositionDefaults
 import com.skysoft.config.core.repairLoadedConfigs
 import com.skysoft.config.discovery.NewSettingsConfigBootstrap
 import com.skysoft.config.features.pets.PetFeatureConfig
 import com.skysoft.data.BackgroundSave
-import com.skysoft.data.ProfileStorageApi
-import com.skysoft.data.ProfileStorageView
 import com.skysoft.data.hypixel.SkysoftGame.RAVENGARD
 import com.skysoft.data.hypixel.SkysoftGame.SKYBLOCK
 import com.skysoft.utils.ColorUtilities.RGB_MASK
@@ -167,9 +166,6 @@ open class SkysoftConfig(private val saveDisabledReason: String? = null) : Confi
     @field:Category(name = "Pets", desc = "Pet display and storage settings.")
     val pets = PetFeatureConfig()
 
-    val storage: ProfileStorageView
-        get() = ProfileStorageApi.allStorage
-
     @JvmField
     @field:Expose
     @field:ConfigGames(SKYBLOCK, RAVENGARD)
@@ -247,13 +243,6 @@ open class SkysoftConfig(private val saveDisabledReason: String? = null) : Confi
         }
 
         fun load(): SkysoftConfig {
-            if (SkysoftConfigFiles.migrateConfig() == MigrationResult.FAILED) {
-                NewSettingsConfigBootstrap.captureUnavailableConfig("Legacy config migration failed")
-                return createConfig(
-                    "legacy ${SkysoftConfigFiles.legacyConfig} could not be copied to $CONFIG_PATH. " +
-                        "Move it manually or fix file permissions to save changes.",
-                )
-            }
             if (!SkysoftConfigFiles.hasFileOrBackup(CONFIG_PATH)) {
                 NewSettingsConfigBootstrap.captureFreshConfig()
                 return createConfig()
@@ -263,9 +252,10 @@ open class SkysoftConfig(private val saveDisabledReason: String? = null) : Confi
                 SkysoftConfigFiles.readWithBackup(CONFIG_PATH) { path ->
                     Files.newBufferedReader(path).use { reader ->
                         val json = JsonParser.parseReader(reader).asJsonObject
-                        SkysoftConfigMigrations.apply(json, GSON)
+                        SkysoftConfigMigrations.apply(json)
                         NewSettingsConfigBootstrap.captureLoadedConfig(json)
                         (GSON.fromJson(json, configClass) ?: createConfig()).also {
+                            rememberHudPositionDefaults(loaded = it, defaults = createConfig())
                             it.migrateLoadedValues()
                             it.repairLoadedValues()
                         }
@@ -293,13 +283,12 @@ open class SkysoftConfig(private val saveDisabledReason: String? = null) : Confi
             combat,
             chat,
             events,
+            loot.profitTrackers.custom,
+            pets,
         )
-        loot.profitTrackers.custom.repairLoadedValues()
-        repairLoadedConfigs(pets)
     }
 
     private fun migrateLoadedValues() {
-        ProfileStorageApi.importLegacyStorage(pets.petDisplay.legacyStorage)
         KeybindNumberingMigration.convert(this, keybindNumbering, MinecraftInput.keybindNumbering)
         keybindNumbering = MinecraftInput.keybindNumbering
     }

@@ -8,11 +8,12 @@ import com.skysoft.config.SkysoftConfigGui
 import com.skysoft.gui.GuiOverlay
 import com.skysoft.gui.GuiOverlayLayer
 import com.skysoft.gui.GuiOverlayRegistry
-import com.skysoft.gui.HudEditorElement
 import com.skysoft.gui.HudEditorRegistry
+import com.skysoft.gui.RenderableHudEditorElement
 import com.skysoft.gui.TabDataOverlays
 import com.skysoft.utils.ColorUtilities.toColor
 import com.skysoft.utils.MinecraftClient
+import com.skysoft.utils.NumberUtilities.fixedDecimals
 import com.skysoft.utils.SkysoftClientEvents
 import com.skysoft.utils.renderables.GuiRenderable
 import com.skysoft.utils.renderables.container.horizontalLayout
@@ -28,7 +29,6 @@ import net.minecraft.util.Util
 
 object ServerInfoDisplay {
     private val pingTracker = ServerPingTracker()
-    private var isPingTrackingActive = false
     private var hasActiveMetrics = false
     private val config get() = SkysoftConfigGui.config().gui.information.serverInfoDisplay
 
@@ -48,48 +48,39 @@ object ServerInfoDisplay {
                 visible = { canRenderLive() },
                 render = { context, _ -> renderHud(context) },
             ),
-            object : HudEditorElement {
+            object : RenderableHudEditorElement {
                 override val id: String = "server_info_display"
                 override val label: String = "Server Info Display"
                 override val position get() = config.position
                 override val hasEditorBackground: Boolean get() = !config.details.background
-                override fun width(): Int = currentSimpleRenderable()?.width ?: 0
-                override fun height(): Int = currentSimpleRenderable()?.height ?: 0
+                override fun hudRenderable() = currentSimpleRenderable()
                 override fun isVisible(): Boolean =
                     canRenderLive() && config.details.style == ServerInfoDisplayStyle.SIMPLE
-                override fun renderEditor(context: GuiGraphicsExtractor) {
-                    if (isVisible()) currentSimpleRenderable()?.render(context)
-                }
                 override fun openConfig() = SkysoftConfigGui.open("Server Info Display")
             },
         )
         ServerInfoMetric.entries.forEach { metric ->
-            HudEditorRegistry.register(object : HudEditorElement {
+            HudEditorRegistry.register(object : RenderableHudEditorElement {
                 override val id: String = "server_info_display_${metric.name.lowercase(Locale.ROOT)}"
                 override val label: String = "Server Info: $metric"
                 override val position get() = config.splitPosition(metric)
                 override val hasEditorBackground: Boolean get() = !config.details.background
-                override fun width(): Int = currentSplitRenderable(metric).width
-                override fun height(): Int = currentSplitRenderable(metric).height
+                override fun hudRenderable() = currentSplitRenderable(metric)
                 override fun isVisible(): Boolean =
                     canRenderLive() &&
                         config.details.style == ServerInfoDisplayStyle.SPLIT &&
                         metric in configuredMetrics()
-                override fun renderEditor(context: GuiGraphicsExtractor) {
-                    if (isVisible()) currentSplitRenderable(metric).render(context)
-                }
                 override fun openConfig() = SkysoftConfigGui.open("Server Info Display")
             })
         }
     }
 
-    internal fun recordPong(requestId: Long, timestampNanos: Long): PingSampleResult {
-        if (!isPingTrackingActive) return PingSampleResult.IGNORED_INACTIVE
-        return pingTracker.recordPong(requestId, timestampNanos)
+    internal fun recordPong(requestId: Long, timestampNanos: Long) {
+        if (isPingMeasurementActive) pingTracker.recordPong(requestId, timestampNanos)
     }
 
-    internal val isPingMeasurementActive: Boolean
-        get() = isPingTrackingActive
+    internal var isPingMeasurementActive = false
+        private set
 
     private fun renderHud(context: GuiGraphicsExtractor) {
         if (!canRenderLive()) return
@@ -126,16 +117,16 @@ object ServerInfoDisplay {
 
     private fun updatePing(minecraft: Minecraft, canMeasurePing: Boolean) {
         if (!canMeasurePing) {
-            if (isPingTrackingActive) {
+            if (isPingMeasurementActive) {
                 pingTracker.reset()
-                isPingTrackingActive = false
+                isPingMeasurementActive = false
             }
             return
         }
 
-        if (!isPingTrackingActive) {
+        if (!isPingMeasurementActive) {
             pingTracker.reset()
-            isPingTrackingActive = true
+            isPingMeasurementActive = true
         }
         val requestId = pingTracker.requestForTick(System.nanoTime(), Util.getMillis()) ?: return
         minecraft.connection?.send(ServerboundPingRequestPacket(requestId))
@@ -144,7 +135,7 @@ object ServerInfoDisplay {
     private fun resetMeasurements() {
         ServerTpsProvider.updateConsumerState(TPS_CONSUMER_ID, false)
         pingTracker.reset()
-        isPingTrackingActive = false
+        isPingMeasurementActive = false
         hasActiveMetrics = false
     }
 
@@ -210,20 +201,20 @@ private class SignalBarsRenderable(private val color: Int) : GuiRenderable {
     }
 }
 
-internal data class ServerInfoValues(
+private data class ServerInfoValues(
     val fps: Int,
     val tps: Double?,
     val ping: Int?,
 )
 
-internal fun serverInfoText(
+private fun serverInfoText(
     metric: ServerInfoMetric,
     values: ServerInfoValues,
     labelStyle: DisplayLabelStyle,
 ): String {
     val value = when (metric) {
         ServerInfoMetric.FPS -> values.fps.toString()
-        ServerInfoMetric.TPS -> values.tps?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "--"
+        ServerInfoMetric.TPS -> values.tps?.fixedDecimals(1) ?: "--"
         ServerInfoMetric.PING -> values.ping?.let { "$it ms" } ?: "--"
     }
     val suffix = if (labelStyle == DisplayLabelStyle.TEXT) {

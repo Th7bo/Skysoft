@@ -7,6 +7,9 @@ import com.skysoft.data.SkyBlockIsland
 import com.skysoft.data.hypixel.HypixelLocationState
 import com.skysoft.data.skyblock.SkyBlockItemUtilities.loreLines
 import com.skysoft.data.skyblock.SkyBlockItemUtilities.skyBlockUuid
+import com.skysoft.features.inventory.storage.StorageOverlayController
+import com.skysoft.features.inventory.storage.hoveredStorageItem
+import com.skysoft.features.inventory.storage.storage
 import com.skysoft.mixin.AbstractContainerScreenAccessor
 import com.skysoft.utils.ColorUtilities.toColor
 import com.skysoft.utils.ColorUtilities.toPackedArgb
@@ -42,12 +45,10 @@ object ItemProtectionManager {
         activeProtectKey?.takeUnless(InputUtilities::isBindingDown)?.let { activeProtectKey = null }
     }
 
-    @JvmStatic
     fun clearInputState() {
         activeProtectKey = null
     }
 
-    @JvmStatic
     fun handleKeyPress(screen: AbstractContainerScreen<*>, event: KeyEvent): InputHandlingResult {
         if (!isFeatureAvailable() || !isProtectKey(event.key())) return InputHandlingResult.IGNORED
         if (activeProtectKey == event.key()) return InputHandlingResult.CONSUMED
@@ -57,12 +58,12 @@ object ItemProtectionManager {
             reportChange(changeProtection(hoveredStorageItem))
             return InputHandlingResult.CONSUMED
         }
-        val slot = (screen as AbstractContainerScreenAccessor).skysoftGetHoveredSlot()
-        if (!isPlayerInventorySlot(slot)) {
+        val slot = (screen as AbstractContainerScreenAccessor).skysoftGetHoveredSlot()?.takeIf(::isPlayerInventorySlot)
+        if (slot == null) {
             SkysoftChat.error("Hover an item in your inventory to protect it.")
             return InputHandlingResult.CONSUMED
         }
-        reportChange(changeProtection(requireNotNull(slot).item))
+        reportChange(changeProtection(slot.item))
         return InputHandlingResult.CONSUMED
     }
 
@@ -75,7 +76,6 @@ object ItemProtectionManager {
         return Command.SINGLE_SUCCESS
     }
 
-    @JvmStatic
     fun handleSlotClick(
         screen: AbstractContainerScreen<*>,
         slot: Slot?,
@@ -92,21 +92,18 @@ object ItemProtectionManager {
         return blockProtectedItemAction(stack, isDrop && config.settings.hideProtectedItemDropMessages)
     }
 
-    @JvmStatic
     fun handleWorldDrop(player: LocalPlayer): InputHandlingResult {
         val stack = player.mainHandItem
         if (worldDropDecision(stack) != ItemDropProtectionDecision.BLOCK) return InputHandlingResult.IGNORED
         return blockProtectedItemAction(stack, config.settings.hideProtectedItemDropMessages)
     }
 
-    @JvmStatic
     fun shouldAllowDungeonUltimate(player: LocalPlayer): Boolean =
         worldDropDecision(player.mainHandItem) == ItemDropProtectionDecision.ALLOW_DUNGEON_ULTIMATE
 
     fun isProtected(stack: ItemStack): Boolean =
         stack.skyBlockUuid()?.let { it in protectedItemUuids } == true
 
-    @JvmStatic
     fun renderProtectedMarker(context: GuiGraphicsExtractor, slot: Slot) {
         renderProtectedMarker(context, slot.item, slot.x, slot.y)
     }
@@ -124,7 +121,7 @@ object ItemProtectionManager {
                 -font.width(PROTECTED_MARKER),
                 -font.lineHeight,
                 config.details.protectedItemStarColor.get().toColor()
-                    .toPackedArgb(config.details.protectedItemStarOpacity / PERCENT_MAX),
+                    .toPackedArgb(config.details.protectedItemStarOpacity / 100.0),
                 true,
             )
         }
@@ -141,13 +138,12 @@ object ItemProtectionManager {
         clearInputState()
     }
 
-    internal fun worldDropDecision(stack: ItemStack): ItemDropProtectionDecision =
-        itemDropProtectionDecision(
-            isFeatureAvailable = isFeatureAvailable(),
-            isProtected = isProtected(stack),
-            isDungeon = HypixelLocationState.currentIsland == SkyBlockIsland.DUNGEONS,
-            allowDungeonUltimates = config.settings.allowDungeonUltimates,
-        )
+    private fun worldDropDecision(stack: ItemStack): ItemDropProtectionDecision = when {
+        !isFeatureAvailable() || !isProtected(stack) -> ItemDropProtectionDecision.ALLOW
+        HypixelLocationState.currentIsland == SkyBlockIsland.DUNGEONS && config.settings.allowDungeonUltimates ->
+            ItemDropProtectionDecision.ALLOW_DUNGEON_ULTIMATE
+        else -> ItemDropProtectionDecision.BLOCK
+    }
 
     private fun blockProtectedItemAction(stack: ItemStack, hideMessage: Boolean): InputHandlingResult {
         if (!hideMessage) {
@@ -190,26 +186,15 @@ object ItemProtectionManager {
     }
 }
 
-internal fun isItemSaleInteraction(menuTitle: String, itemLore: List<String>): Boolean =
+private fun isItemSaleInteraction(menuTitle: String, itemLore: List<String>): Boolean =
     menuTitle == CREATE_AUCTION_TITLE ||
         menuTitle == CREATE_BIN_AUCTION_TITLE ||
         itemLore.any { it.cleanSkyBlockText() == CLICK_TO_SELL_LORE }
 
-enum class ItemDropProtectionDecision {
+private enum class ItemDropProtectionDecision {
     ALLOW,
     ALLOW_DUNGEON_ULTIMATE,
     BLOCK,
-}
-
-internal fun itemDropProtectionDecision(
-    isFeatureAvailable: Boolean,
-    isProtected: Boolean,
-    isDungeon: Boolean,
-    allowDungeonUltimates: Boolean,
-): ItemDropProtectionDecision = when {
-    !isFeatureAvailable || !isProtected -> ItemDropProtectionDecision.ALLOW
-    isDungeon && allowDungeonUltimates -> ItemDropProtectionDecision.ALLOW_DUNGEON_ULTIMATE
-    else -> ItemDropProtectionDecision.BLOCK
 }
 
 internal fun isContainerItemDrop(action: ContainerInput, slotId: Int): Boolean =
@@ -227,7 +212,6 @@ private fun isPlayerInventorySlot(slot: Slot?): Boolean = slot?.container is Inv
 private const val OUTSIDE_SLOT = -999
 private const val SLOT_SIZE = 16
 private const val PROTECTED_MARKER = "✦"
-private const val PERCENT_MAX = 100.0
 private const val CREATE_AUCTION_TITLE = "Create Auction"
 private const val CREATE_BIN_AUCTION_TITLE = "Create BIN Auction"
 private const val CLICK_TO_SELL_LORE = "Click to sell!"

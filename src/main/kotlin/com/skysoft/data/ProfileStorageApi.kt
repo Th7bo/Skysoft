@@ -2,7 +2,6 @@ package com.skysoft.data
 
 import com.google.gson.GsonBuilder
 import com.skysoft.SkysoftMod
-import com.skysoft.config.MigrationResult
 import com.skysoft.config.SkysoftConfigFiles
 import com.skysoft.data.hypixel.SkyBlockProfileApi
 import com.skysoft.utils.ActiveConsumerRegistry
@@ -17,10 +16,7 @@ object ProfileStorageApi {
     private val saves = BackgroundSave(
         name = "Skysoft profile storage",
         prepare = ::serializeStorage,
-        write = { json ->
-            SkysoftConfigFiles.writeStringSafely(storagePath, json)
-            state.loadedFromDisk = true
-        },
+        write = { json -> SkysoftConfigFiles.writeStringSafely(storagePath, json) },
         canSave = ::ensureSaveEnabled,
     )
     private val storageChanged = saves::markDirty
@@ -33,30 +29,17 @@ object ProfileStorageApi {
     val playerStorage: ProfileStorageView.PlayerSpecific
         get() = state.storageData.activePlayer(storageChanged)
 
-    val allStorage: ProfileStorageView
-        get() = state.storageData
+    fun updateProfile(action: (ProfileStorage.ProfileSpecific) -> Unit) =
+        update(state.storageData.activeProfile(storageChanged), action)
 
-    fun updateProfile(action: (ProfileStorage.ProfileSpecific) -> Unit) {
-        val profile = state.storageData.activeProfile(storageChanged)
-        try {
-            action(profile)
-        } finally {
-            saves.markDirty()
-        }
-    }
+    fun updatePlayer(action: (ProfileStorage.PlayerSpecific) -> Unit) =
+        update(state.storageData.activePlayer(storageChanged), action)
 
-    fun updatePlayer(action: (ProfileStorage.PlayerSpecific) -> Unit) {
-        val player = state.storageData.activePlayer(storageChanged)
-        try {
-            action(player)
-        } finally {
-            saves.markDirty()
-        }
-    }
+    fun updateAll(action: (ProfileStorage) -> Unit) = update(state.storageData, action)
 
-    fun updateAll(action: (ProfileStorage) -> Unit) {
+    private fun <T> update(target: T, action: (T) -> Unit) {
         try {
-            action(state.storageData)
+            action(target)
         } finally {
             saves.markDirty()
         }
@@ -75,11 +58,6 @@ object ProfileStorageApi {
 
     fun registerConsumer(id: String, isActive: () -> Boolean) {
         consumers.register(id, isActive)
-    }
-
-    fun importLegacyStorage(legacy: ProfileStorage) {
-        if (state.loadedFromDisk) return
-        updateAll { it.importFrom(legacy) }
     }
 
     internal fun flush() {
@@ -101,59 +79,18 @@ object ProfileStorageApi {
     }
 
     private fun initializeStorage(): StorageState {
-        val saveDisabledReason = if (SkysoftConfigFiles.migrateProfileStorage() == MigrationResult.READY) {
-            null
-        } else {
-            "legacy ${SkysoftConfigFiles.legacyProfileStorage} could not be copied to $storagePath. " +
-                "Move it manually or fix file permissions to save changes."
-        }
-        if (!SkysoftConfigFiles.hasFileOrBackup(storagePath)) {
-            return StorageState(ProfileStorage(), saveDisabledReason, loadedFromDisk = false)
-        }
-        return loadStorage(saveDisabledReason)
-    }
-
-    private fun loadStorage(saveDisabledReason: String?): StorageState = try {
-        StorageState(
-            storageData = SkysoftConfigFiles.readWithBackup(storagePath, ::readProfileStorage),
-            saveDisabledReason = saveDisabledReason,
-            loadedFromDisk = true,
-        )
-    } catch (e: Exception) {
-        SkysoftMod.LOGGER.warn("Failed to load Skysoft profile storage or backup from $storagePath", e)
-        val storageData = loadFallbackStorage() ?: run {
-            SkysoftMod.LOGGER.warn("Using default Skysoft profile storage because no fallback storage could be loaded")
-            ProfileStorage()
-        }
-        StorageState(storageData, storageLoadFailureReason(), loadedFromDisk = true)
-    }
-
-    private fun loadFallbackStorage(): ProfileStorage? {
-        val fallbackPath = SkysoftConfigFiles.legacyProfileStorage
-        if (fallbackPath == storagePath || !Files.isRegularFile(fallbackPath)) return null
-
+        if (!SkysoftConfigFiles.hasFileOrBackup(storagePath)) return StorageState(ProfileStorage(), saveDisabledReason = null)
         return try {
-            readProfileStorage(fallbackPath).also {
-                SkysoftMod.LOGGER.warn(
-                    "Loaded Skysoft profile storage from legacy path {} because {} failed to load. " +
-                        "Saves stay disabled until the current storage file is fixed or deleted.",
-                    fallbackPath,
-                    storagePath,
-                )
-            }
+            StorageState(SkysoftConfigFiles.readWithBackup(storagePath, ::readProfileStorage), saveDisabledReason = null)
         } catch (e: Exception) {
-            SkysoftMod.LOGGER.warn("Failed to load fallback Skysoft profile storage from $fallbackPath", e)
-            null
+            SkysoftMod.LOGGER.warn("Failed to load Skysoft profile storage or backup from $storagePath, using defaults", e)
+            StorageState(ProfileStorage(), "$storagePath failed to load. Fix or delete the file to save changes.")
         }
     }
-
-    private fun storageLoadFailureReason(): String =
-        "$storagePath failed to load. Fix or delete the file to save changes."
 
     private class StorageState(
         val storageData: ProfileStorage,
         val saveDisabledReason: String?,
-        @Volatile var loadedFromDisk: Boolean,
     )
 }
 
@@ -161,7 +98,7 @@ private val profileStorageGson = GsonBuilder()
     .excludeFieldsWithoutExposeAnnotation()
     .create()
 
-internal fun readProfileStorage(path: Path): ProfileStorage =
+private fun readProfileStorage(path: Path): ProfileStorage =
     Files.newBufferedReader(path).use { reader ->
         val storage = profileStorageGson.fromJson(reader, ProfileStorage::class.java)
             ?: error("Skysoft profile storage is empty: $path")

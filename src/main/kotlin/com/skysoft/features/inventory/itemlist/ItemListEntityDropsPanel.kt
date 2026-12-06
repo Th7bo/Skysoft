@@ -7,12 +7,13 @@ import com.skysoft.data.skyblock.SkyBlockEntityDrop
 import com.skysoft.data.skyblock.SkyBlockEntityInfo
 import com.skysoft.data.skyblock.SkyBlockEntityLootTable
 import com.skysoft.gui.tooltip.SkysoftNativeTooltip
+import com.skysoft.utils.NumberUtilities.addSeparators
+import com.skysoft.utils.TextUtilities.nonItalicText
 import com.skysoft.utils.gui.Rect
 import com.skysoft.utils.render.LegacyTextRenderer
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.core.component.DataComponents
-import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
@@ -52,14 +53,7 @@ internal class ItemListEntityDropsPanel {
         mouseY: Int,
     ) {
         val hovered = bounds.contains(mouseX, mouseY)
-        context.fill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, ItemListSlotStyle.BORDER)
-        context.fill(
-            bounds.x + 1,
-            bounds.y + 1,
-            bounds.x + bounds.width - 1,
-            bounds.y + bounds.height - 1,
-            if (hovered) CARD_HOVER else ItemListSlotStyle.FILL,
-        )
+        ItemListSlotStyle.draw(context, bounds, if (hovered) CARD_HOVER else ItemListSlotStyle.FILL)
         val icon = Rect(bounds.x + CARD_INSET, bounds.y + (bounds.height - ICON_SIZE) / 2, ICON_SIZE, ICON_SIZE)
         renderViewerItem(
             context,
@@ -116,7 +110,7 @@ private fun entityDropStack(drop: SkyBlockEntityDrop, key: ItemListEntryKey?): I
     return drop.currency?.let { SkyBlockCurrencyStacks.supportedStack(it, amount) }
         ?: key?.let(SkyBlockDataRepository::displayStack)
         ?: ItemStack(Items.PAPER).apply {
-            set(DataComponents.CUSTOM_NAME, Component.literal(drop.displayName).withStyle { it.withItalic(false) })
+            set(DataComponents.CUSTOM_NAME, nonItalicText(drop.displayName))
         }
 }
 
@@ -129,7 +123,7 @@ private fun entityDropTooltip(
     add("§7${dropAmount(listing.drop)}")
     listing.drop.chance?.let { add("§7Drop chance: §f${formatDropChance(it)}") }
     add("§7Source: §f${listing.table.name}")
-    listing.table.mobLevel?.let { add("§7Mob level: §f${ItemListFormatting.number(it.toLong())}") }
+    listing.table.mobLevel?.let { add("§7Mob level: §f${it.addSeparators()}") }
     listing.drop.details.forEach { add("§7$it") }
     if (canOpen) {
         add("")
@@ -138,9 +132,9 @@ private fun entityDropTooltip(
 }
 
 private fun dropAmount(drop: SkyBlockEntityDrop): String = if (drop.minAmount == drop.maxAmount) {
-    "Amount: ${ItemListFormatting.number(drop.minAmount)}"
+    "Amount: ${drop.minAmount.addSeparators()}"
 } else {
-    "Amount: ${ItemListFormatting.number(drop.minAmount)}–${ItemListFormatting.number(drop.maxAmount)}"
+    "Amount: ${drop.minAmount.addSeparators()}–${drop.maxAmount.addSeparators()}"
 }
 
 private fun dropAmountDecoration(drop: SkyBlockEntityDrop): String? = drop.maxAmount.takeIf { it > 1L }

@@ -5,19 +5,19 @@ import com.skysoft.data.SkyBlockIsland
 import com.skysoft.data.skyblock.SkyBlockItemId.skyBlockId
 import com.skysoft.data.skyblock.SkyBlockRarity
 import com.skysoft.events.entity.ClientEntityMetadataEvents
+import com.skysoft.utils.RegexUtilities.group
 import com.skysoft.utils.SkysoftClientEvents
 import com.skysoft.utils.WorldVec
 import com.skysoft.utils.chat.ChatEvents
 import com.skysoft.utils.chat.ChatMessageVisibility
+import com.skysoft.utils.location
 import com.skysoft.utils.render.LineBoxRenderer
 import com.skysoft.utils.render.SkysoftRenderContext
 import com.skysoft.utils.render.WorldLabelRenderer
 import com.skysoft.utils.render.WorldLabelStyle
 import com.skysoft.utils.render.WorldRenderDispatcher
-import com.skysoft.utils.toWorldVec
 import java.awt.Color
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.Font
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.TextColor
 import net.minecraft.world.entity.Display
@@ -54,13 +54,13 @@ object CapsuleHelper {
         val entity = Minecraft.getInstance().level?.getEntity(entityId) ?: return
         when (entity) {
             is LivingEntity -> SafariCritterDetector.critterFor(entity)?.let { critter ->
-                pendingImpacts += PendingImpact(critter.name, entity.position().toWorldVec())
+                pendingImpacts += PendingImpact(critter.name, entity.location)
             }
             is Display.ItemDisplay -> {
                 if (entity.itemStack.skyBlockId() != CRITTER_CAPSULE_ID) return
                 SafariCritterDetector.critterNear(entity)?.let { critter ->
                     val captureEntity = critter.captureEntity ?: return@let
-                    pendingCapsuleImpacts += PendingImpact(critter.name, captureEntity.position().toWorldVec())
+                    pendingCapsuleImpacts += PendingImpact(critter.name, captureEntity.location)
                 }
             }
         }
@@ -69,31 +69,24 @@ object CapsuleHelper {
     private fun handleMessage(text: String, component: Component) {
         val throwMatch = THROW_MESSAGE.matchEntire(text)
         if (throwMatch != null) {
-            val critter = throwMatch.groups[CRITTER_GROUP]?.value ?: return
+            val critter = throwMatch.group(CRITTER_GROUP)
             val rarity = SkyBlockRarity.getByComponent(component, critter) ?: return
-            val impactIndex = pendingImpacts.indexOfFirst { impact -> impact.critter == critter }
-            val impact = if (impactIndex >= 0) {
-                pendingCapsuleImpacts.indexOfFirst { candidate -> candidate.critter == critter }
-                    .takeIf { index -> index >= 0 }
-                    ?.let(pendingCapsuleImpacts::removeAt)
-                pendingImpacts.removeAt(impactIndex)
-            } else {
-                val capsuleImpactIndex = pendingCapsuleImpacts.indexOfFirst { candidate -> candidate.critter == critter }
-                if (capsuleImpactIndex < 0) return
-                pendingCapsuleImpacts.removeAt(capsuleImpactIndex)
-            }
+            val entityImpact = pendingImpacts.removeFirstFor(critter) { impact -> impact.critter }
+            val capsuleImpact = pendingCapsuleImpacts.removeFirstFor(critter) { impact -> impact.critter }
+            val impact = entityImpact ?: capsuleImpact ?: return
             if (rarity != SkyBlockRarity.COMMON) {
                 activeCaptures += ActiveCapture(critter, impact.location, critterLabel(critter, rarity))
             }
             return
         }
 
-        val completedCritter = ESCAPE_MESSAGE.matchEntire(text)?.groups?.get(CRITTER_GROUP)?.value
-            ?: CAPTURE_MESSAGE.matchEntire(text)?.groups?.get(CRITTER_GROUP)?.value
-            ?: return
-        activeCaptures.indexOfFirst { capture -> capture.critter == completedCritter }
-            .takeIf { index -> index >= 0 }
-            ?.let(activeCaptures::removeAt)
+        val completedMatch = ESCAPE_MESSAGE.matchEntire(text) ?: CAPTURE_MESSAGE.matchEntire(text) ?: return
+        activeCaptures.removeFirstFor(completedMatch.group(CRITTER_GROUP)) { capture -> capture.critter }
+    }
+
+    private inline fun <T> MutableList<T>.removeFirstFor(critter: String, critterOf: (T) -> String): T? {
+        val index = indexOfFirst { entry -> critterOf(entry) == critter }
+        return if (index >= 0) removeAt(index) else null
     }
 
     private fun tick() {
@@ -157,5 +150,5 @@ object CapsuleHelper {
     private val AIM_Y = WorldVec(0.0, 0.38, 0.0)
     private val AIM_Z = WorldVec(0.0, 0.0, 0.38)
     private val LABEL_OFFSET = WorldVec(0.0, 0.55, 0.0)
-    private val LABEL_STYLE = WorldLabelStyle(displayMode = Font.DisplayMode.NORMAL)
+    private val LABEL_STYLE = WorldLabelStyle(hideBehindWalls = true)
 }

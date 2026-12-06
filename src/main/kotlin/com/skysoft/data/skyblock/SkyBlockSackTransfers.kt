@@ -3,6 +3,8 @@ package com.skysoft.data.skyblock
 import com.skysoft.data.hypixel.HypixelLocationState
 import com.skysoft.utils.ActiveListenerRegistry
 import com.skysoft.utils.ElapsedTimeMark
+import com.skysoft.utils.NumberUtilities.formatIntOrNull
+import com.skysoft.utils.RegexUtilities.group
 import com.skysoft.utils.SkysoftClientEvents
 import com.skysoft.utils.chat.ChatEvents
 import com.skysoft.utils.chat.ChatMessageVisibility
@@ -20,14 +22,14 @@ object SkyBlockSackTransfers {
             if (insertInventoryStarted.passedSince() > INSERT_INVENTORY_WINDOW) return@onChange
             val removals = change.changes.filterValues { amount -> amount < 0 }
             removals.forEach { (itemId, amount) ->
-                dispatch(SkyBlockSackTransfer(itemId, -amount, SkyBlockSackTransferDirection.TO_SACKS))
+                dispatch(SkyBlockSackTransfer(itemId, -amount))
             }
             if (removals.isNotEmpty()) insertInventoryStarted = ElapsedTimeMark.farPast()
         }
         ChatEvents.onVisibleMessage("SkyBlock Sack withdrawals", ::hasActiveListeners) { message ->
             parseSackWithdrawal(message.cleanText)?.let { withdrawal ->
                 SkyBlockItemNames.itemId(withdrawal.displayName)?.let { itemId ->
-                    dispatch(SkyBlockSackTransfer(itemId, withdrawal.amount, SkyBlockSackTransferDirection.FROM_SACKS))
+                    dispatch(SkyBlockSackTransfer(itemId, withdrawal.amount))
                 }
             }
             ChatMessageVisibility.SHOW
@@ -54,23 +56,17 @@ object SkyBlockSackTransfers {
 data class SkyBlockSackTransfer(
     val itemId: String,
     val amount: Int,
-    val direction: SkyBlockSackTransferDirection,
 )
-
-enum class SkyBlockSackTransferDirection {
-    TO_SACKS,
-    FROM_SACKS,
-}
 
 internal data class SkyBlockSackWithdrawal(
     val displayName: String,
     val amount: Int,
 )
 
-internal fun parseSackWithdrawal(message: String): SkyBlockSackWithdrawal? {
+private fun parseSackWithdrawal(message: String): SkyBlockSackWithdrawal? {
     val match = SACK_WITHDRAWAL_PATTERN.matchEntire(message) ?: return null
-    val displayName = match.groups["item"]?.value?.trim().orEmpty()
-    val amount = match.groups["amount"]?.value?.replace(",", "")?.toIntOrNull() ?: return null
+    val displayName = match.group("item").trim()
+    val amount = match.groups["amount"]?.value?.formatIntOrNull() ?: return null
     return SkyBlockSackWithdrawal(displayName, amount).takeIf { displayName.isNotEmpty() && amount > 0 }
 }
 

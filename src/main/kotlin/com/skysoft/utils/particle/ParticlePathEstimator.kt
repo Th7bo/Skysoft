@@ -4,6 +4,7 @@
 package com.skysoft.utils.particle
 
 import com.skysoft.utils.WorldVec
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -29,18 +30,16 @@ internal class ParticlePathEstimator(
 
     fun count(): Int = points.size
 
-    fun addIfUsable(location: WorldVec): ParticlePathPointResult {
-        if (!location.isFinite()) return ParticlePathPointResult.IGNORED
+    fun addIfUsable(location: WorldVec): Boolean {
+        if (!location.isFinite()) return false
         val last = points.lastOrNull()
-        if (last != null) {
-            val distance = last.distance(location)
-            if (distance == 0.0) return ParticlePathPointResult.IGNORED
-            if (distance > maxPointGap) {
-                points.clear()
-            }
+        if (last != null && last.distance(location) > maxPointGap) {
+            points.clear()
+        } else if (points.any { point -> point.distanceSq(location) < REPEATED_POINT_DISTANCE_SQ }) {
+            return false
         }
         points += location
-        return ParticlePathPointResult.ADDED
+        return true
     }
 
     fun estimate(): WorldVec? {
@@ -87,8 +86,8 @@ internal class ParticlePathEstimator(
         val augmented = Array(size) { row -> matrix[row].copyOf(size + 1).also { it[size] = vector[row] } }
 
         for (pivotColumn in 0 until size) {
-            val pivotRow = (pivotColumn until size).maxBy { row -> kotlin.math.abs(augmented[row][pivotColumn]) }
-            if (kotlin.math.abs(augmented[pivotRow][pivotColumn]) < MIN_PIVOT) return null
+            val pivotRow = (pivotColumn until size).maxBy { row -> abs(augmented[row][pivotColumn]) }
+            if (abs(augmented[pivotRow][pivotColumn]) < MIN_PIVOT) return null
             augmented.swapRows(pivotColumn, pivotRow)
             val pivot = augmented[pivotColumn][pivotColumn]
 
@@ -152,10 +151,6 @@ internal class ParticlePathEstimator(
         const val MIN_PIVOT = 1.0E-9
         const val MIN_DERIVATIVE_LENGTH = 1.0E-6
         const val MAX_ESTIMATE_DISTANCE = 500.0
+        const val REPEATED_POINT_DISTANCE_SQ = 1.0E-4
     }
-}
-
-internal enum class ParticlePathPointResult {
-    ADDED,
-    IGNORED,
 }

@@ -61,30 +61,30 @@ import com.skysoft.features.foraging.ThrowingAxeParticleHider
 import com.skysoft.features.hunting.LassoDisplay
 import com.skysoft.features.hunting.LotumHelper
 import com.skysoft.features.inventory.AnimatedDyeArmorCache
-import com.skysoft.features.inventory.DuplicateEnchantmentTooltipFix
+import com.skysoft.features.inventory.tooltips.DuplicateEnchantmentTooltipFix
 import com.skysoft.features.inventory.FullInventoryWarning
-import com.skysoft.features.inventory.InventoryButtonManager
-import com.skysoft.features.inventory.InventoryEquipment
-import com.skysoft.features.inventory.InventoryEquipmentCache
+import com.skysoft.features.inventory.buttons.InventoryButtonManager
+import com.skysoft.features.inventory.equipment.InventoryEquipment
+import com.skysoft.features.inventory.equipment.InventoryEquipmentCache
 import com.skysoft.features.inventory.InventoryHud
 import com.skysoft.features.inventory.ItemChangeLog
 import com.skysoft.features.inventory.ItemProtectionManager
-import com.skysoft.features.inventory.MaxEnchantChroma
-import com.skysoft.features.inventory.MinisterCalendarTooltip
-import com.skysoft.features.inventory.PriceTooltipRawCraftCosts
-import com.skysoft.features.inventory.PriceTooltips
-import com.skysoft.features.inventory.SlotLockManager
+import com.skysoft.features.inventory.tooltips.MaxEnchantChroma
+import com.skysoft.features.inventory.tooltips.MinisterCalendarTooltip
+import com.skysoft.features.inventory.tooltips.PriceTooltipRawCraftCosts
+import com.skysoft.features.inventory.tooltips.PriceTooltips
+import com.skysoft.features.inventory.slots.SlotLockManager
 import com.skysoft.features.inventory.sacks.SackDisplay
 import com.skysoft.features.inventory.sacks.SackHud
 import com.skysoft.features.inventory.SmoothSwapping
-import com.skysoft.features.inventory.StorageCache
-import com.skysoft.features.inventory.StorageOverlayController
-import com.skysoft.features.inventory.StoragePreviews
+import com.skysoft.features.inventory.storage.StorageCache
+import com.skysoft.features.inventory.storage.StorageOverlayController
+import com.skysoft.features.inventory.storage.StoragePreviews
 import com.skysoft.features.inventory.crafting.CraftingHelper
 import com.skysoft.features.inventory.itemlist.ItemListController
 import com.skysoft.features.inventory.itemlist.ItemListNpcWaypoint
 import com.skysoft.features.inventory.itemlist.ItemListState
-import com.skysoft.features.inventory.registerSlotBindingStorage
+import com.skysoft.features.inventory.slots.registerSlotBindingStorage
 import com.skysoft.features.loot.RareLootChatFeatures
 import com.skysoft.features.mining.MiningAbilityCooldownDisplay
 import com.skysoft.features.misc.DayDisplay
@@ -100,6 +100,8 @@ import com.skysoft.features.misc.ScoreboardPositionEditor
 import com.skysoft.features.misc.ServerInfoDisplay
 import com.skysoft.features.misc.ServerTpsProvider
 import com.skysoft.features.misc.SkyBlockLevelBar
+import com.skysoft.features.misc.VanillaStatusEffects
+import com.skysoft.features.misc.WarpAliases
 import com.skysoft.features.misc.Zoom
 import com.skysoft.features.waypoints.Waypoints
 import com.skysoft.features.misc.actionbar.ActionBarCustomizer
@@ -135,13 +137,14 @@ import com.skysoft.features.spotify.SpotifyAuthentication
 import com.skysoft.features.spotify.SpotifyDisplay
 import com.skysoft.gui.DeferredScreenRequests
 import com.skysoft.gui.GuiOverlayRegistry
+import com.skysoft.gui.tooltip.SkysoftTooltipComponents
 import com.skysoft.utils.SidebarScoreboardState
 import com.skysoft.utils.SkysoftErrorBoundary
 import com.skysoft.utils.chat.SkysoftPartyShare
 import com.skysoft.utils.render.EntityHighlightRenderer
 import com.skysoft.utils.render.ScreenAlertRenderer
 import com.skysoft.utils.render.WorldRenderDispatcher
-import com.skysoft.utils.render.item.SkysoftItemRenderSupport
+import com.skysoft.utils.render.item.SkysoftPipItemRenderers
 
 internal object SkysoftFeatureRegistrations {
     fun registerAll() {
@@ -179,8 +182,9 @@ internal object SkysoftFeatureRegistrations {
         register("SkyBlock Data Repository", SkyBlockDataRepository::register)
         register("Entity Highlight Renderer", EntityHighlightRenderer::register)
         register("World Render Dispatcher", WorldRenderDispatcher::register)
-        register("Item Render Support", SkysoftItemRenderSupport::register)
+        register("Item Render Support", SkysoftPipItemRenderers::register)
         register("GUI Overlay Registry", GuiOverlayRegistry::register)
+        register("Skysoft Tooltip Components", SkysoftTooltipComponents::register)
         register("Deferred Screen Requests", DeferredScreenRequests::register)
         register("Screen Alert Renderer", ScreenAlertRenderer::register)
         register("Lotum Helper", LotumHelper::register)
@@ -300,6 +304,8 @@ internal object SkysoftFeatureRegistrations {
         register("Rare Loot Features", RareLootChatFeatures::register)
         register("Keep Terrain Loaded", KeepTerrainLoaded::register)
         register("Hide Silly Buttons", HideSillyButtons::register)
+        register("Hide Vanilla Status Effects", VanillaStatusEffects::register)
+        register("Short Warp Commands", WarpAliases::register)
         register("Diana Burrow Storage", DianaBurrowStorage::register)
         register("Diana Particle Quality", DianaParticleQuality::register)
         register("Diana Burrow Helper", DianaBurrowHelper::register)

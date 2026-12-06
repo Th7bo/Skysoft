@@ -32,26 +32,21 @@ class InventoryHudConfig {
 
     @JvmField
     @field:Expose
-    val position = defaultInventoryHudPosition().rememberDefault()
+    val position = HudPosition(0, INVENTORY_HUD_DEFAULT_BOTTOM_MARGIN, centerX = true, centerY = false).rememberDefault()
 
     @JvmField
     @field:Expose
-    val inventoryPosition = defaultInventoryPanelPosition().rememberDefault()
+    val inventoryPosition = HudPosition(0, INVENTORY_PANEL_BOTTOM_MARGIN, centerX = true, centerY = false).rememberDefault()
 
     @JvmField
     @field:Expose
-    val armorPosition = defaultArmorPanelPosition().rememberDefault()
+    val armorPosition =
+        HudPosition(-SIDE_PANEL_CENTER_OFFSET, SIDE_PANEL_BOTTOM_MARGIN, centerX = true, centerY = false).rememberDefault()
 
     @JvmField
     @field:Expose
-    val equipmentPosition = defaultEquipmentPanelPosition().rememberDefault()
-
-    fun repairLoadedValues() {
-        position.rememberDefault(defaultInventoryHudPosition())
-        inventoryPosition.rememberDefault(defaultInventoryPanelPosition())
-        armorPosition.rememberDefault(defaultArmorPanelPosition())
-        equipmentPosition.rememberDefault(defaultEquipmentPanelPosition())
-    }
+    val equipmentPosition =
+        HudPosition(SIDE_PANEL_CENTER_OFFSET, SIDE_PANEL_BOTTOM_MARGIN, centerX = true, centerY = false).rememberDefault()
 }
 
 class InventoryHudSettingsConfig {
@@ -142,18 +137,6 @@ class InventoryHudDetailsConfig {
     val itemCountColor: Property<ChromaColour> =
         Property.of(ChromaColour.fromRGB(255, 255, 255, 0, 255))
 }
-
-private fun defaultInventoryHudPosition() =
-    HudPosition(0, INVENTORY_HUD_DEFAULT_BOTTOM_MARGIN, centerX = true, centerY = false)
-
-private fun defaultInventoryPanelPosition() =
-    HudPosition(0, INVENTORY_PANEL_BOTTOM_MARGIN, centerX = true, centerY = false)
-
-private fun defaultArmorPanelPosition() =
-    HudPosition(-SIDE_PANEL_CENTER_OFFSET, SIDE_PANEL_BOTTOM_MARGIN, centerX = true, centerY = false)
-
-private fun defaultEquipmentPanelPosition() =
-    HudPosition(SIDE_PANEL_CENTER_OFFSET, SIDE_PANEL_BOTTOM_MARGIN, centerX = true, centerY = false)
 
 internal const val INVENTORY_HUD_DEFAULT_BOTTOM_MARGIN = -4
 private const val INVENTORY_PANEL_BOTTOM_MARGIN = -30

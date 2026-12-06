@@ -8,8 +8,9 @@ import com.skysoft.data.skyblock.SkyBlockEntityStacks
 import com.skysoft.data.skyblock.SkyBlockEventAvailability
 import com.skysoft.data.skyblock.SkyBlockEventState
 import com.skysoft.data.skyblock.SkyBlockWarpPoint
+import com.skysoft.utils.PlayerUtilities.localPlayerLocation
 import com.skysoft.utils.WorldVec
-import com.skysoft.utils.toWorldVec
+import com.skysoft.utils.location
 import com.skysoft.utils.render.SkysoftRenderContext
 import com.skysoft.utils.render.WorldLabelRenderer
 import com.skysoft.utils.render.WorldLabelStyle
@@ -47,7 +48,7 @@ internal object ItemListNpcWaypoint {
 
     fun requestWarp(entityId: String): NpcWarpRequestResult {
         if (!HypixelLocationState.inSkyBlock) return NpcWarpRequestResult.REJECTED
-        if (!isNpcAvailable(entityId)) return NpcWarpRequestResult.REJECTED
+        if (isOnVacation(entityId)) return NpcWarpRequestResult.REJECTED
         val minecraft = Minecraft.getInstance()
         val connection = minecraft.connection ?: return NpcWarpRequestResult.REJECTED
         val player = minecraft.player ?: return NpcWarpRequestResult.REJECTED
@@ -69,7 +70,7 @@ internal object ItemListNpcWaypoint {
             warp = target.warp,
             startingIsland = HypixelLocationState.currentIsland,
             startingLocationVersion = HypixelLocationState.locationVersion,
-            startingPosition = player.position().toWorldVec(),
+            startingPosition = player.location,
             sentAtMillis = now,
         )
         activeWaypoint = null
@@ -84,8 +85,7 @@ internal object ItemListNpcWaypoint {
     }
 
     private fun tick() {
-        val minecraft = Minecraft.getInstance()
-        val playerPosition = minecraft.player?.position()?.toWorldVec()
+        val playerPosition = localPlayerLocation()
         val now = System.currentTimeMillis()
         warpFailures.entries.removeIf { it.value <= now }
         pendingWarp?.let { pending ->
@@ -151,10 +151,7 @@ internal object ItemListNpcWaypoint {
     }
 
     fun warpActionLabel(entityId: String, now: Long = System.currentTimeMillis()): String {
-        val entity = SkyBlockDataRepository.entity(entityId)
-        if (entity?.availability?.let { SkyBlockEventState.availability(it, now) } == SkyBlockEventAvailability.INACTIVE) {
-            return "§c§lON VACATION"
-        }
+        if (isOnVacation(entityId, now)) return "§c§lON VACATION"
         return if ((warpFailures[entityId] ?: 0L) > now) {
             "§c§lWARP NOT UNLOCKED"
         } else {
@@ -162,10 +159,9 @@ internal object ItemListNpcWaypoint {
         }
     }
 
-    private fun isNpcAvailable(entityId: String, now: Long = System.currentTimeMillis()): Boolean =
-        SkyBlockDataRepository.entity(entityId)?.availability?.let {
-            SkyBlockEventState.availability(it, now) != SkyBlockEventAvailability.INACTIVE
-        } != false
+    private fun isOnVacation(entityId: String, now: Long = System.currentTimeMillis()): Boolean =
+        SkyBlockDataRepository.entity(entityId)?.availability?.let { SkyBlockEventState.availability(it, now) } ==
+            SkyBlockEventAvailability.INACTIVE
 
     private fun recordWarpFailure(message: String) {
         if (!message.contains(WARP_NOT_UNLOCKED_MESSAGE, ignoreCase = true)) return
@@ -215,7 +211,7 @@ internal enum class NpcWarpRequestResult {
     REJECTED,
 }
 
-internal fun isNpcWarpConfirmed(
+private fun isNpcWarpConfirmed(
     targetIsland: SkyBlockIsland,
     currentIsland: SkyBlockIsland?,
     startingIsland: SkyBlockIsland?,
@@ -233,7 +229,7 @@ internal fun isNpcWarpConfirmed(
     return movedDistanceSq >= MINIMUM_WARP_MOVEMENT_SQ && warpDistanceSq <= WARP_ARRIVAL_RANGE_SQ
 }
 
-internal fun shouldRemoveNpcWaypoint(
+private fun shouldRemoveNpcWaypoint(
     targetIsland: SkyBlockIsland,
     currentIsland: SkyBlockIsland?,
     target: WorldVec,
@@ -253,4 +249,4 @@ private const val WAYPOINT_LIFETIME_MILLIS = 120_000L
 
 internal fun SkyBlockEntityInfo.canNavigateToEntity(): Boolean =
     SkyBlockDataRepository.ViewerData.bestWarpFor(id) != null &&
-        (position != null || island != com.skysoft.data.hypixel.HypixelLocationState.currentIsland)
+        (position != null || island != HypixelLocationState.currentIsland)

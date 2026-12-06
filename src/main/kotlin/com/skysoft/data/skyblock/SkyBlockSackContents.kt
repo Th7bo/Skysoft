@@ -7,9 +7,14 @@ import com.skysoft.data.hypixel.HypixelLocationState
 import com.skysoft.data.hypixel.SkyBlockProfileApi
 import com.skysoft.data.skyblock.SkyBlockItemId.skyBlockId
 import com.skysoft.data.skyblock.SkyBlockItemUtilities.loreLines
+import com.skysoft.utils.NumberUtilities.formatLongOrNull
+import com.skysoft.utils.RegexUtilities.group
 import com.skysoft.utils.TextUtilities.cleanSkyBlockText
+import net.minecraft.world.item.ItemStack
 
 object SkyBlockSackContents {
+    const val SACK_OF_SACKS_MENU = "Sack of Sacks"
+
     fun register() {
         ProfileStorageApi.registerConsumer("SkyBlock Sack Contents") { HypixelLocationState.inSkyBlock }
         SkyBlockOpenInventoryApi.onChange(
@@ -26,10 +31,7 @@ object SkyBlockSackContents {
 
     private fun readOpenInventory(snapshot: SkyBlockOpenInventorySnapshot?) {
         if (snapshot == null || !isSackContentsMenu(snapshot.title) || SkyBlockProfileApi.currentProfileKey == null) return
-        snapshot.items.values.forEach { stack ->
-            val itemId = stack.skyBlockId() ?: return@forEach
-            val amount = storedSackAmount(stack.loreLines()) ?: return@forEach
-            val displayName = stack.hoverName.string
+        snapshot.items.values.flatMap(::sackMenuItems).forEach { (itemId, amount, displayName) ->
             val current = ProfileStorageApi.storage.sackContents[itemId]
             if (current?.amount != amount || !current.exact || current.displayName != displayName) {
                 ProfileStorageApi.updateProfile { profile ->
@@ -64,24 +66,70 @@ object SkyBlockSackContents {
             }
         }
     }
-
 }
 
 internal fun isSackContentsMenu(title: String): Boolean =
-    title.endsWith(SACK_MENU_SUFFIX) && title != SACK_OF_SACKS_MENU
+    title.endsWith(SACK_MENU_SUFFIX) && title != SkyBlockSackContents.SACK_OF_SACKS_MENU
 
-internal fun storedSackAmount(loreLines: Iterable<String>): Long? =
-    loreLines.asSequence()
-        .map { line -> line.cleanSkyBlockText() }
-        .mapNotNull { line -> STORED_AMOUNT_PATTERN.find(line)?.groups?.get("amount")?.value }
-        .mapNotNull { value -> value.replace(",", "").toLongOrNull() }
-        .firstOrNull()
+internal fun sackMenuItems(stack: ItemStack): List<SackMenuItem> {
+    val itemId = stack.skyBlockId() ?: return emptyList()
+    val lore = stack.loreLines().map { line -> line.cleanSkyBlockText() }
+    val gemstone = GEMSTONE_ID_PATTERN.matchEntire(itemId)
+        ?: return storedSackAmount(lore)
+            ?.let { amount -> listOf(SackMenuItem(itemId, amount, stack.hoverName.string, gemstoneRarity = null)) }
+            .orEmpty()
+    val shownRarity = GemstoneRarity.valueOf(gemstone.group("rarity"))
+    val gemstoneType = gemstone.group("type")
+    val gemstoneName = gemstoneType.lowercase().replaceFirstChar(Char::titlecase)
+    return lore.mapNotNull { line ->
+        val match = GEMSTONE_AMOUNT_PATTERN.find(line) ?: return@mapNotNull null
+        val label = match.group("label")
+        val rarity = if (label.equals(GEMSTONE_AMOUNT_LABEL, ignoreCase = true)) {
+            shownRarity
+        } else {
+            GemstoneRarity.fromDisplayName(label) ?: return@mapNotNull null
+        }
+        val amount = match.group("amount").formatLongOrNull() ?: return@mapNotNull null
+        SackMenuItem(
+            itemId = "${rarity.name}_${gemstoneType}_GEM",
+            amount = amount,
+            displayName = "${rarity.displayName} $gemstoneName Gemstone",
+            gemstoneRarity = rarity,
+        )
+    }
+}
 
-internal fun updatedSackItem(
+private fun storedSackAmount(lore: Iterable<String>): Long? =
+    lore.firstNotNullOfOrNull { line -> STORED_AMOUNT_PATTERN.find(line)?.groups?.get("amount")?.value }
+        ?.formatLongOrNull()
+
+internal data class SackMenuItem(
+    val itemId: String,
+    val amount: Long,
+    val displayName: String,
+    val gemstoneRarity: GemstoneRarity?,
+)
+
+internal enum class GemstoneRarity(val displayName: String, val color: String) {
+    ROUGH("Rough", "§f"),
+    FLAWED("Flawed", "§a"),
+    FINE("Fine", "§9"),
+    FLAWLESS("Flawless", "§5"),
+    PERFECT("Perfect", "§6"),
+    ;
+
+    companion object {
+        fun fromDisplayName(name: String): GemstoneRarity? = entries.firstOrNull {
+            it.displayName.equals(name, ignoreCase = true)
+        }
+    }
+}
+
+private fun updatedSackItem(
     current: ProfileStorageView.SackItemData?,
     change: Int,
     incomplete: Boolean,
-    displayName: String = current?.displayName.orEmpty(),
+    displayName: String,
 ): ProfileStorage.SackItemData {
     val rawAmount = (current?.amount ?: 0L) + change
     return ProfileStorage.SackItemData(
@@ -92,5 +140,13 @@ internal fun updatedSackItem(
 }
 
 private const val SACK_MENU_SUFFIX = " Sack"
-private const val SACK_OF_SACKS_MENU = "Sack of Sacks"
 private val STORED_AMOUNT_PATTERN = Regex("^Stored: (?<amount>[\\d,]+)/")
+private const val GEMSTONE_AMOUNT_LABEL = "Amount"
+private val GEMSTONE_ID_PATTERN = Regex(
+    "^(?<rarity>${GemstoneRarity.entries.joinToString("|") { it.name }})_(?<type>[A-Z]+)_GEM$",
+)
+private val GEMSTONE_AMOUNT_PATTERN = Regex(
+    "^(?<label>${(GemstoneRarity.entries.map { it.displayName } + GEMSTONE_AMOUNT_LABEL).joinToString("|")}): " +
+        "(?<amount>[\\d,]+)(?:\\s|$)",
+    RegexOption.IGNORE_CASE,
+)

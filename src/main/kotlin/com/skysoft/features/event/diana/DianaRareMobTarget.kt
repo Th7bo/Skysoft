@@ -5,7 +5,7 @@ import com.skysoft.features.combat.DamageSplashAttackContext
 import com.skysoft.features.combat.SkyBlockMob
 import com.skysoft.utils.WorldVec
 import com.skysoft.utils.chat.ChatMessageSender
-import com.skysoft.utils.toWorldVec
+import com.skysoft.utils.location
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -45,8 +45,7 @@ internal class DianaRareMobTarget(
         get() = trackedMob?.health?.max ?: observedMaxHealth
     val deathConfirmed: Boolean
         get() = trackedMob?.deathConfirmed == true
-    var localDamage: Long = 0
-        private set
+    private var localDamage: Long = 0
     var lootshareEligible = false
         private set
     var lastLocalAttack: DamageSplashAttackContext? = null
@@ -60,6 +59,11 @@ internal class DianaRareMobTarget(
     private var pendingCocoonHatchUntilMillis: Long? = null
     var glowColor: Color? = null
     val processedDamageSplashIds = mutableSetOf<Int>()
+
+    val isLocal: Boolean
+        get() = source == DianaRareMobTargetSource.LOCAL
+    val isRemote: Boolean
+        get() = source == DianaRareMobTargetSource.REMOTE
 
     fun hasVisibleSignal(): Boolean =
         entity != null || nameplate != null
@@ -97,8 +101,8 @@ internal class DianaRareMobTarget(
         pendingCocoonHatchUntilMillis?.let { now < it } == true
 
     fun lineLocation(): WorldVec =
-        entity?.position()?.toWorldVec()
-            ?: nameplate?.position()?.toWorldVec()
+        entity?.location
+            ?: nameplate?.location
             ?: location.blockCenter()
 
     fun isSpawner(localName: String?): Boolean =
@@ -107,49 +111,23 @@ internal class DianaRareMobTarget(
     fun shouldShowLootshare(localName: String?): Boolean =
         !isSpawner(localName) && hasVisibleSignal()
 
-    fun addAttributedLocalDamage(damage: Long): LootshareEligibilityResult {
-        if (!lastLocalAttackCanDamage) return LootshareEligibilityResult.UNCHANGED
-        return addLocalDamage(damage)
-    }
-
-    private fun addLocalDamage(damage: Long): LootshareEligibilityResult {
-        if (damage <= 0) return LootshareEligibilityResult.UNCHANGED
+    fun addAttributedLocalDamage(damage: Long): Boolean {
+        if (!lastLocalAttackCanDamage || damage <= 0) return false
         localDamage += damage
-        val threshold = lootshareThreshold() ?: return LootshareEligibilityResult.UNCHANGED
+        val threshold = lootshareThreshold() ?: return false
         val wasEligible = lootshareEligible
         lootshareEligible = localDamage >= threshold
-        return if (!wasEligible && lootshareEligible) {
-            LootshareEligibilityResult.BECAME_ELIGIBLE
-        } else {
-            LootshareEligibilityResult.UNCHANGED
-        }
+        return !wasEligible && lootshareEligible
     }
 
-    fun lootshareThreshold(): Long? =
+    private fun lootshareThreshold(): Long? =
         maxHealth?.let { (it * LOOTSHARE_DAMAGE_FRACTION).toLong().coerceAtLeast(1L) }
 
-    fun recordLocalAttack(entity: Entity, playerLocation: WorldVec?, now: Long, canDamage: Boolean) {
-        recordLocalAttack(
-            entityUuid = entity.uuid,
-            targetLocation = entity.position().toWorldVec(),
-            playerLocation = playerLocation,
-            now = now,
-            canDamage = canDamage,
-        )
-    }
-
-    fun recordLocalAttack(
-        entityUuid: UUID,
-        targetLocation: WorldVec,
-        playerLocation: WorldVec?,
-        now: Long,
-        canDamage: Boolean,
-    ) {
+    fun recordLocalAttack(entity: Entity, now: Long, canDamage: Boolean) {
         lastLocalAttack = DamageSplashAttackContext(
             atMillis = now,
-            entityUuid = entityUuid,
-            targetLocation = targetLocation,
-            playerLocation = playerLocation,
+            entityUuid = entity.uuid,
+            targetLocation = entity.location,
         )
         lastLocalAttackCanDamage = canDamage
     }
@@ -168,9 +146,4 @@ internal class DianaRareMobTarget(
 internal enum class DianaRareMobTargetSource {
     LOCAL,
     REMOTE,
-}
-
-internal enum class LootshareEligibilityResult {
-    BECAME_ELIGIBLE,
-    UNCHANGED,
 }

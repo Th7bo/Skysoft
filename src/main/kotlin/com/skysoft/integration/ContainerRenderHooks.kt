@@ -3,14 +3,14 @@ package com.skysoft.integration
 import com.skysoft.features.bazaar.BazaarTracker
 import com.skysoft.features.inventory.ContainerSearchHighlighter
 import com.skysoft.features.inventory.ExperimentationTableHelper
-import com.skysoft.features.inventory.InventoryButtonManager
-import com.skysoft.features.inventory.InventoryEquipment
+import com.skysoft.features.inventory.buttons.InventoryButtonManager
+import com.skysoft.features.inventory.equipment.InventoryEquipment
 import com.skysoft.features.inventory.ItemProtectionManager
 import com.skysoft.features.inventory.RarityHighlightRenderer
-import com.skysoft.features.inventory.SlotBindingManager
-import com.skysoft.features.inventory.SlotLockManager
+import com.skysoft.features.inventory.slots.SlotBindingManager
+import com.skysoft.features.inventory.slots.SlotLockManager
 import com.skysoft.features.inventory.SmoothSwapping
-import com.skysoft.features.inventory.StorageOverlayController
+import com.skysoft.features.inventory.storage.StorageOverlayController
 import com.skysoft.features.inventory.itemlist.ItemListController
 import com.skysoft.features.pets.ActivePetHighlighter
 import com.skysoft.features.ravengard.CrownValueOverlay
@@ -50,9 +50,7 @@ object ContainerRenderHooks {
 
     @JvmStatic
     fun renderContentsTail(screen: AbstractContainerScreen<*>, context: GuiGraphicsExtractor, pointerX: Int, pointerY: Int) {
-        val covered = GuiOverlayRegistry.isScreenPointCovered(pointerX, pointerY)
-        val mouseX = if (covered) -1 else pointerX
-        val mouseY = if (covered) -1 else pointerY
+        val (mouseX, mouseY) = uncoveredPointer(pointerX, pointerY)
         SkysoftErrorBoundary.run("Smooth Swapping rendering") {
             SmoothSwapping.render(screen, context)
         }
@@ -72,10 +70,13 @@ object ContainerRenderHooks {
     @JvmStatic
     fun renderEquipment(screen: AbstractContainerScreen<*>, context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         SkysoftErrorBoundary.run("Inventory Equipment rendering") {
-            val covered = GuiOverlayRegistry.isScreenPointCovered(mouseX, mouseY)
-            InventoryEquipment.render(screen, context, if (covered) -1 else mouseX, if (covered) -1 else mouseY)
+            val (pointerX, pointerY) = uncoveredPointer(mouseX, mouseY)
+            InventoryEquipment.render(screen, context, pointerX, pointerY)
         }
     }
+
+    private fun uncoveredPointer(pointerX: Int, pointerY: Int): Pair<Int, Int> =
+        if (GuiOverlayRegistry.isScreenPointCovered(pointerX, pointerY)) -1 to -1 else pointerX to pointerY
 
     @JvmStatic
     fun renderSlotBackgrounds(screen: AbstractContainerScreen<*>, context: GuiGraphicsExtractor, slot: Slot) {

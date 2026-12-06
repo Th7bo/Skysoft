@@ -3,7 +3,6 @@ package com.skysoft.data.skyblock
 import com.skysoft.data.hypixel.HypixelLocationState
 import com.skysoft.data.hypixel.TabListApi
 import com.skysoft.utils.ActiveConsumerRegistry
-import com.skysoft.utils.ConsumerActivity
 import com.skysoft.utils.SkysoftClientEvents
 import com.skysoft.utils.TextUtilities.cleanSkyBlockText
 
@@ -43,27 +42,11 @@ object SkyBlockEventState {
         MayorPerkApi.registerConsumer("SkyBlock Event State") { consumers.hasActiveConsumers }
         SkyBlockEventScheduleApi.registerConsumer("SkyBlock Event State") { consumers.hasActiveConsumers }
         SkysoftClientEvents.onDisconnect("SkyBlock Event State reset") {
-            clear()
-            ticks = 0
+            reset()
             consumers.resetActivity()
         }
-        SkysoftClientEvents.onEndTick(
-            "SkyBlock Event state refresh",
-            isActive = { consumers.isActiveOrDeactivating },
-        ) {
-            when (consumers.activity()) {
-                ConsumerActivity.INACTIVE -> return@onEndTick
-                ConsumerActivity.DEACTIVATED -> {
-                    clear()
-                    ticks = 0
-                    return@onEndTick
-                }
-                ConsumerActivity.ACTIVATED,
-                ConsumerActivity.ACTIVE,
-                -> Unit
-            }
-            if (++ticks % REFRESH_INTERVAL_TICKS != 0) return@onEndTick
-            refresh()
+        consumers.onEndTick("SkyBlock Event state refresh", onDeactivated = ::reset) {
+            if (++ticks % REFRESH_INTERVAL_TICKS == 0) refresh()
         }
     }
 
@@ -78,16 +61,17 @@ object SkyBlockEventState {
         nowMillis: Long = System.currentTimeMillis(),
     ): SkyBlockEventAvailability {
         if (availability.event in currentEvents) return SkyBlockEventAvailability.ACTIVE
-        SkyBlockEventScheduleApi.availability(
+        val isActive = SkyBlockEventScheduleApi.availability(
             availability.event,
             nowMillis,
             availability.startsBeforeMinutes,
             availability.durationMinutes,
-        )?.let { return if (it) SkyBlockEventAvailability.ACTIVE else SkyBlockEventAvailability.INACTIVE }
-        localAvailability(availability, nowMillis)?.let {
-            return if (it) SkyBlockEventAvailability.ACTIVE else SkyBlockEventAvailability.INACTIVE
+        ) ?: localAvailability(availability, nowMillis)
+        return when (isActive) {
+            true -> SkyBlockEventAvailability.ACTIVE
+            false -> SkyBlockEventAvailability.INACTIVE
+            null -> SkyBlockEventAvailability.UNKNOWN
         }
-        return SkyBlockEventAvailability.UNKNOWN
     }
 
     private fun refresh() {
@@ -113,9 +97,10 @@ object SkyBlockEventState {
         refresh()
     }
 
-    private fun clear() {
+    private fun reset() {
         setEvents(emptySet())
         tabEvents = emptySet()
+        ticks = 0
     }
 
     private fun setEvents(next: Set<SkyBlockEvent>) {
@@ -144,7 +129,7 @@ internal enum class SkyBlockEventAvailability {
     UNKNOWN,
 }
 
-internal fun resolveSkyBlockEvents(signals: SkyBlockEventSignals): Set<SkyBlockEvent> {
+private fun resolveSkyBlockEvents(signals: SkyBlockEventSignals): Set<SkyBlockEvent> {
     if (!signals.isInSkyBlock) return emptySet()
     val events = mutableSetOf<SkyBlockEvent>()
 
@@ -186,7 +171,7 @@ internal object SkyBlockCalendar {
         return SkyBlockDate(year, month, day)
     }
 
-    fun startOf(year: Int, month: Int = 1, day: Int = 1): Long =
+    private fun startOf(year: Int, month: Int = 1, day: Int = 1): Long =
         EPOCH_MILLIS +
             (year - 1L) * YEAR_MILLIS +
             (month - 1L) * MONTH_MILLIS +
@@ -201,14 +186,21 @@ internal object SkyBlockCalendar {
         val year = dateAt(nowMillis).year
         return windows.any { window ->
             val eventStart = startOf(year, window.month, window.day)
-            val availableStart = eventStart - startsBeforeMinutes * REAL_MINUTE_MILLIS
-            val availableEnd = if (durationMinutes > 0) {
-                availableStart + durationMinutes * REAL_MINUTE_MILLIS
-            } else {
-                eventStart + window.durationMinutes * REAL_MINUTE_MILLIS
-            }
-            nowMillis in availableStart until availableEnd
+            val eventEnd = eventStart + window.durationMinutes * REAL_MINUTE_MILLIS
+            isAvailableAt(nowMillis, eventStart, eventEnd, startsBeforeMinutes, durationMinutes)
         }
+    }
+
+    fun isAvailableAt(
+        nowMillis: Long,
+        eventStart: Long,
+        eventEnd: Long,
+        startsBeforeMinutes: Int,
+        durationMinutes: Int,
+    ): Boolean {
+        val availableStart = eventStart - startsBeforeMinutes * REAL_MINUTE_MILLIS
+        val availableEnd = if (durationMinutes > 0) availableStart + durationMinutes * REAL_MINUTE_MILLIS else eventEnd
+        return nowMillis in availableStart until availableEnd
     }
 
     private const val EPOCH_MILLIS = 1_559_829_300_000L
@@ -269,14 +261,14 @@ private const val YEAR_OF_THE_WITCH_OFFSET = 8
 private const val EVENT_PREFIX = "Event: "
 private const val EVENT_END_PREFIX = "Ends In:"
 private const val TAB_EVENT_DETAIL_LINES = 3
-private const val ONE_HOUR_MINUTES = 60
-private const val HOPPITY_HUNT_DURATION_MINUTES = 31 * ONE_HOUR_MINUTES
+private const val MINUTES_PER_HOUR = 60
+private const val HOPPITY_HUNT_DURATION_MINUTES = 31 * MINUTES_PER_HOUR
 private val ANNUAL_EVENT_WINDOWS = mapOf(
-    SkyBlockEvent.SPOOKY_FESTIVAL to listOf(SkyBlockAnnualWindow(8, 29, ONE_HOUR_MINUTES)),
+    SkyBlockEvent.SPOOKY_FESTIVAL to listOf(SkyBlockAnnualWindow(8, 29, MINUTES_PER_HOUR)),
     SkyBlockEvent.TRAVELING_ZOO to listOf(
-        SkyBlockAnnualWindow(4, 1, ONE_HOUR_MINUTES),
-        SkyBlockAnnualWindow(10, 1, ONE_HOUR_MINUTES),
+        SkyBlockAnnualWindow(4, 1, MINUTES_PER_HOUR),
+        SkyBlockAnnualWindow(10, 1, MINUTES_PER_HOUR),
     ),
-    SkyBlockEvent.NEW_YEAR_CELEBRATION to listOf(SkyBlockAnnualWindow(12, 29, ONE_HOUR_MINUTES)),
+    SkyBlockEvent.NEW_YEAR_CELEBRATION to listOf(SkyBlockAnnualWindow(12, 29, MINUTES_PER_HOUR)),
     SkyBlockEvent.HOPPITY_HUNT to listOf(SkyBlockAnnualWindow(1, 1, HOPPITY_HUNT_DURATION_MINUTES)),
 )

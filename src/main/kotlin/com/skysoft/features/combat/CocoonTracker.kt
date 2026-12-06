@@ -11,20 +11,20 @@ import com.skysoft.events.entity.EntityInteractionEvent
 import com.skysoft.events.entity.EntityInteractionEvents
 import com.skysoft.utils.EntityUtilities.cleanName
 import com.skysoft.utils.EntityUtilities.isVisibleToPlayer
+import com.skysoft.utils.NumberUtilities.fixedDecimals
+import com.skysoft.utils.PlayerUtilities.localPlayerLocation
 import com.skysoft.utils.SkysoftClientEvents
 import com.skysoft.utils.WorldVec
 import com.skysoft.utils.chat.ChatEvents
 import com.skysoft.utils.chat.ChatMessageVisibility
+import com.skysoft.utils.location
 import com.skysoft.utils.render.SkysoftRenderContext
 import com.skysoft.utils.render.WorldLabelRenderer
 import com.skysoft.utils.render.WorldLabelStyle
 import com.skysoft.utils.render.WorldRenderDispatcher
-import com.skysoft.utils.toWorldVec
-import java.util.Locale
 import kotlin.math.abs
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.Font
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -61,7 +61,7 @@ object CocoonTracker {
             if (event.action == EntityInteractionEvent.ActionType.ATTACK) {
                 lastLocalAttack = RecentLocalAttack(
                     entityId = event.clickedEntity.id,
-                    location = event.clickedEntity.position().toWorldVec(),
+                    location = event.clickedEntity.location,
                     attackedAtMillis = System.currentTimeMillis(),
                 )
             }
@@ -85,13 +85,13 @@ object CocoonTracker {
         if (!isActive() || equipment.none { it.playerHeadTexture() == COCOON_HEAD_TEXTURE }) return
         val entity = Minecraft.getInstance().level?.getEntity(entityId) as? ArmorStand ?: return
         if (!entity.isVisibleToPlayer()) return
-        rememberCocoon(entityId, entity.position().toWorldVec(), System.currentTimeMillis())
+        rememberCocoon(entityId, entity.location, System.currentTimeMillis())
     }
 
     private fun handleLocalCocoon(mobName: String?, isSlayerCocoon: Boolean) {
         val now = System.currentTimeMillis()
         removeFinishedCocoons(now)
-        val playerLocation = Minecraft.getInstance().player?.position()?.toWorldVec()
+        val playerLocation = localPlayerLocation()
         val message = PendingCocoonMessage(
             mobName = mobName,
             killedEntityLocation = recentKilledEntityLocation(now),
@@ -103,7 +103,9 @@ object CocoonTracker {
             .asSequence()
             .filter { isWithinMessageLinkWindow(it.detectedAtMillis, now) }
             .filter { tracked -> !tracked.isLocal }
-            .minWithOrNull(cocoonComparator(message))
+            .map { tracked -> CocoonLink(message, tracked) }
+            .minWithOrNull(linkComparator)
+            ?.cocoon
         if (cocoon != null) {
             claimCocoon(cocoon, message)
         } else {
@@ -131,7 +133,9 @@ object CocoonTracker {
         val pending = pendingMessages
             .asSequence()
             .filter { message -> isWithinMessageLinkWindow(now, message.receivedAtMillis) }
-            .minWithOrNull(messageComparator(cocoon))
+            .map { message -> CocoonLink(message, cocoon) }
+            .minWithOrNull(linkComparator)
+            ?.message
         if (pending != null) {
             pendingMessages.remove(pending)
             claimCocoon(cocoon, pending)
@@ -148,7 +152,7 @@ object CocoonTracker {
         ClientEntitySnapshot.entities().asSequence()
             .filterIsInstance<ArmorStand>()
             .forEach { entity ->
-                val entityLocation = entity.position().toWorldVec()
+                val entityLocation = entity.location
                 var nearestIndex = -1
                 var nearestDistanceSq = Double.MAX_VALUE
                 unknownCocoons.forEachIndexed { index, cocoon ->
@@ -220,36 +224,23 @@ object CocoonTracker {
     }
 
     private fun shouldRender(cocoon: TrackedCocoon): Boolean {
-        if (
-            !shouldShowCocoonForOwnership(
-                isLocal = cocoon.isLocal,
-                isSlayerCocoon = cocoon.isSlayerCocoon,
-                isSlayerQuestActive = SlayerQuestState.isActive,
-                hasMobName = cocoon.mobName != null,
-            )
-        ) {
-            return false
-        }
+        val isOwnershipShown = cocoon.isLocal ||
+            (!cocoon.isSlayerCocoon && (!SlayerQuestState.isActive || cocoon.mobName != null))
+        if (!isOwnershipShown) return false
         if (!config.settings.onlySlayerTargets || !SlayerQuestState.isActive) return true
         if (cocoon.matchedTargetFilter) return true
         val mobName = cocoon.mobName ?: return false
-        return shouldShowFilteredCocoon(
-            wasPreviouslyMatched = false,
-            isSlayerTarget = SlayerQuestState.isSlayerTarget(mobName),
-            isDianaRareMob = DianaRareMobOption.fromMobName(mobName) != null,
-        ).also { cocoon.matchedTargetFilter = it }
+        return isTargetMob(mobName).also { cocoon.matchedTargetFilter = it }
     }
 
     private fun updateMobName(cocoon: TrackedCocoon, mobName: String) {
         cocoon.mobName = mobName
-        val isSlayerTarget = SlayerQuestState.isSlayerTarget(mobName)
-        cocoon.isSlayerCocoon = cocoon.isSlayerCocoon || isSlayerTarget
-        cocoon.matchedTargetFilter = shouldShowFilteredCocoon(
-            wasPreviouslyMatched = cocoon.matchedTargetFilter,
-            isSlayerTarget = isSlayerTarget,
-            isDianaRareMob = DianaRareMobOption.fromMobName(mobName) != null,
-        )
+        cocoon.isSlayerCocoon = cocoon.isSlayerCocoon || SlayerQuestState.isSlayerTarget(mobName)
+        cocoon.matchedTargetFilter = cocoon.matchedTargetFilter || isTargetMob(mobName)
     }
+
+    private fun isTargetMob(mobName: String): Boolean =
+        SlayerQuestState.isSlayerTarget(mobName) || DianaRareMobOption.fromMobName(mobName) != null
 
     private fun claimCocoon(cocoon: TrackedCocoon, message: PendingCocoonMessage) {
         cocoon.isLocal = true
@@ -319,6 +310,8 @@ object CocoonTracker {
         val attackedAtMillis: Long,
     )
 
+    private data class CocoonLink(val message: PendingCocoonMessage, val cocoon: TrackedCocoon)
+
     private data class CocoonNameMatch(
         val mobName: String,
         val distanceSq: Double,
@@ -329,31 +322,21 @@ object CocoonTracker {
     private const val TIMER_YELLOW_THRESHOLD_MILLIS = 1_000L
     private const val NAME_SCAN_INTERVAL_TICKS = 4
     private val LABEL_OFFSET = WorldVec(0.0, 1.6, 0.0)
-    private val LABEL_STYLE = WorldLabelStyle(
-        maxRenderDistance = 80.0,
-        maxScale = 6.0,
-        displayMode = Font.DisplayMode.NORMAL,
-    )
+    private val LABEL_STYLE = WorldLabelStyle(maxRenderDistance = 80.0, maxScale = 6.0)
     private const val COCOON_HEAD_TEXTURE =
         "eyJ0aW1lc3RhbXAiOjE1ODMxMjMyODkwNTMsInByb2ZpbGVJZCI6IjkxZjA0ZmU5MGYzNjQzYjU4ZjIwZTMzNzVmODZkMzll" +
             "IiwicHJvZmlsZU5hbWUiOiJTdG9ybVN0b3JteSIsInNpZ25hdHVyZVJlcXVpcmVkIjp0cnVlLCJ0ZXh0dXJlcyI6eyJTS0lOIjp7" +
             "InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNGNlYjBlZDhmYzIyNzJiM2QzZDgyMDY3NmQ1MmEz" +
             "OGU3YjJlOGRhOGM2ODdhMjMzZTBkYWJhYTE2YzBlOTZkZiJ9fX0="
 
-    private fun cocoonComparator(message: PendingCocoonMessage): Comparator<TrackedCocoon> =
-        compareBy<TrackedCocoon> { cocoon -> mobNameMatchRank(message.mobName, cocoon.mobName) }
-            .thenBy { cocoon -> message.killedEntityLocation?.distanceSq(cocoon.location) ?: 0.0 }
-            .thenBy { cocoon -> abs(message.receivedAtMillis - cocoon.detectedAtMillis) }
-            .thenBy { cocoon -> message.playerLocation?.distanceSq(cocoon.location) ?: 0.0 }
-
-    private fun messageComparator(cocoon: TrackedCocoon): Comparator<PendingCocoonMessage> =
-        compareBy<PendingCocoonMessage> { message -> mobNameMatchRank(message.mobName, cocoon.mobName) }
-            .thenBy { message -> message.killedEntityLocation?.distanceSq(cocoon.location) ?: 0.0 }
-            .thenBy { message -> abs(message.receivedAtMillis - cocoon.detectedAtMillis) }
-            .thenBy { message -> message.playerLocation?.distanceSq(cocoon.location) ?: 0.0 }
+    private val linkComparator =
+        compareBy<CocoonLink> { (message, cocoon) -> mobNameMatchRank(message.mobName, cocoon.mobName) }
+            .thenBy { (message, cocoon) -> message.killedEntityLocation?.distanceSq(cocoon.location) ?: 0.0 }
+            .thenBy { (message, cocoon) -> abs(message.receivedAtMillis - cocoon.detectedAtMillis) }
+            .thenBy { (message, cocoon) -> message.playerLocation?.distanceSq(cocoon.location) ?: 0.0 }
 }
 
-internal fun isWithinMessageLinkWindow(firstMillis: Long, secondMillis: Long): Boolean =
+private fun isWithinMessageLinkWindow(firstMillis: Long, secondMillis: Long): Boolean =
     abs(firstMillis - secondMillis) <= MESSAGE_LINK_WINDOW_MILLIS
 
 private fun mobNameMatchRank(messageMobName: String?, cocoonMobName: String?): Int = when {
@@ -362,35 +345,15 @@ private fun mobNameMatchRank(messageMobName: String?, cocoonMobName: String?): I
     else -> 2
 }
 
-internal fun shouldShowCocoonForOwnership(
-    isLocal: Boolean,
-    isSlayerCocoon: Boolean,
-    isSlayerQuestActive: Boolean,
-    hasMobName: Boolean,
-): Boolean =
-    isLocal || (!isSlayerCocoon && (!isSlayerQuestActive || hasMobName))
+private fun areSameCocoon(first: WorldVec, second: WorldVec): Boolean =
+    first.horizontalDistanceSq(second) <= COCOON_GROUP_HORIZONTAL_DISTANCE_SQ
 
-internal fun areSameCocoon(first: WorldVec, second: WorldVec): Boolean {
-    val dx = first.x - second.x
-    val dz = first.z - second.z
-    return dx * dx + dz * dz <= COCOON_GROUP_HORIZONTAL_DISTANCE_SQ
-}
-
-private fun isPossibleMobNameplate(cocoon: WorldVec, nameplate: WorldVec): Boolean {
-    val dx = cocoon.x - nameplate.x
-    val dz = cocoon.z - nameplate.z
-    return dx * dx + dz * dz <= NAMEPLATE_HORIZONTAL_DISTANCE_SQ &&
-        kotlin.math.abs(cocoon.y - nameplate.y) <= NAMEPLATE_VERTICAL_DISTANCE
-}
+private fun isPossibleMobNameplate(cocoon: WorldVec, nameplate: WorldVec): Boolean =
+    cocoon.horizontalDistanceSq(nameplate) <= NAMEPLATE_HORIZONTAL_DISTANCE_SQ &&
+        abs(cocoon.y - nameplate.y) <= NAMEPLATE_VERTICAL_DISTANCE
 
 private fun formatCocoonTime(remainingMillis: Long): String =
-    String.format(Locale.ROOT, "%.1fs", remainingMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND)
-
-internal fun shouldShowFilteredCocoon(
-    wasPreviouslyMatched: Boolean,
-    isSlayerTarget: Boolean,
-    isDianaRareMob: Boolean,
-): Boolean = wasPreviouslyMatched || isSlayerTarget || isDianaRareMob
+    "${(remainingMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND).fixedDecimals(1)}s"
 
 private const val COCOON_GROUP_HORIZONTAL_DISTANCE_SQ = 1.0
 private const val NAMEPLATE_HORIZONTAL_DISTANCE_SQ = 1.0

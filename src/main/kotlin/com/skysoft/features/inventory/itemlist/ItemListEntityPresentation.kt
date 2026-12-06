@@ -7,7 +7,9 @@ import com.skysoft.data.skyblock.SkyBlockEntityStacks
 import com.skysoft.data.skyblock.SkyBlockSlayerType
 import com.skysoft.data.skyblock.isMob
 import com.skysoft.gui.tooltip.SkysoftNativeTooltip
+import com.skysoft.utils.NumberUtilities.addSeparators
 import com.skysoft.utils.gui.Rect
+import java.util.Locale
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
@@ -20,8 +22,7 @@ internal fun renderEntityIcon(
     mouseX: Int,
     mouseY: Int,
 ) {
-    context.fill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, ItemListSlotStyle.BORDER)
-    context.fill(bounds.x + 1, bounds.y + 1, bounds.x + bounds.width - 1, bounds.y + bounds.height - 1, ItemListSlotStyle.FILL)
+    ItemListSlotStyle.draw(context, bounds)
     val entity = SkyBlockDataRepository.entity(entityId)
     val stack = entity?.let(SkyBlockEntityStacks::stack)
     if (stack != null) {
@@ -89,9 +90,9 @@ private fun entityStatRange(label: String, values: List<Int>): String? {
     val distinct = values.distinct().sorted()
     if (distinct.isEmpty()) return null
     val formatted = if (distinct.size == 1) {
-        ItemListFormatting.number(distinct.single().toLong())
+        distinct.single().addSeparators()
     } else {
-        "${ItemListFormatting.number(distinct.first().toLong())}–${ItemListFormatting.number(distinct.last().toLong())}"
+        "${distinct.first().addSeparators()}–${distinct.last().addSeparators()}"
     }
     return "§7$label: §f$formatted"
 }
@@ -114,7 +115,7 @@ private fun dropChanceLines(entity: SkyBlockEntityInfo, sources: List<SkyBlockDr
     }
 }
 
-internal fun derivedEntityDetails(entityId: String, entity: SkyBlockEntityInfo): List<String> = when {
+private fun derivedEntityDetails(entityId: String, entity: SkyBlockEntityInfo): List<String> = when {
     SkyBlockSlayerType.fromBossEntityId(entityId) != null -> listOf(slayerSpawnDescription(entityId))
     entity.type.equals("Sea Creature", ignoreCase = true) -> listOf("Caught while fishing")
     entity.type.contains("Pest", ignoreCase = true) -> listOf("Found in the Garden")
@@ -123,13 +124,13 @@ internal fun derivedEntityDetails(entityId: String, entity: SkyBlockEntityInfo):
 }
 
 internal fun formatDropChance(chance: Double): String {
-    val percent = chance * PERCENT_MULTIPLIER
+    val percent = chance * 100.0
     val decimals = when {
         percent >= WHOLE_PERCENT_THRESHOLD -> WHOLE_PERCENT_DECIMALS
         percent >= SMALL_PERCENT_THRESHOLD -> SMALL_PERCENT_DECIMALS
         else -> TINY_PERCENT_DECIMALS
     }
-    return "% .${decimals}f%%".format(java.util.Locale.ROOT, percent).trim().trimStart('0')
+    return "% .${decimals}f%%".format(Locale.ROOT, percent).trim().trimStart('0')
 }
 
 private fun slayerSpawnDescription(entityId: String): String {
@@ -139,7 +140,6 @@ private fun slayerSpawnDescription(entityId: String): String {
 
 private val ENTITY_MISSING_COLOR = 0xFFFF5555.toInt()
 private const val MISSING_TEXT_Y_OFFSET = 5
-private const val PERCENT_MULTIPLIER = 100.0
 private const val WHOLE_PERCENT_THRESHOLD = 1.0
 private const val SMALL_PERCENT_THRESHOLD = 0.01
 private const val WHOLE_PERCENT_DECIMALS = 2

@@ -6,8 +6,8 @@ import com.skysoft.features.inventory.ExperimentationTableHelper
 import com.skysoft.features.inventory.InventoryDropSelectionGuard
 import com.skysoft.features.inventory.ItemProtectionManager
 import com.skysoft.features.inventory.SkyBlockMenuInventoryDropFix
-import com.skysoft.features.inventory.SlotBindingManager
-import com.skysoft.features.inventory.SlotLockManager
+import com.skysoft.features.inventory.slots.SlotBindingManager
+import com.skysoft.features.inventory.slots.SlotLockManager
 import com.skysoft.features.pets.PetStorageService
 import com.skysoft.utils.SkysoftErrorBoundary
 import com.skysoft.utils.input.InputHandlingResult
@@ -74,7 +74,4 @@ object ContainerSlotInputHooks {
             SkyBlockMenuInventoryDropFix.finishContainerThrow(guard)
         }
     }
-
-    private fun didConsume(boundary: String, action: () -> InputHandlingResult): Boolean =
-        SkysoftErrorBoundary.value(boundary, false) { action() == InputHandlingResult.CONSUMED }
 }

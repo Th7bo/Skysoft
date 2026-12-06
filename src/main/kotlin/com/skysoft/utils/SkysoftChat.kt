@@ -1,6 +1,12 @@
 package com.skysoft.utils
 
 import com.skysoft.SkysoftMod
+import com.skysoft.utils.ColorUtilities.COLOR_CHANNEL_MASK
+import com.skysoft.utils.ColorUtilities.COLOR_CHANNEL_MAX
+import com.skysoft.utils.ColorUtilities.COLOR_CHANNEL_MIN
+import com.skysoft.utils.ColorUtilities.GREEN_SHIFT
+import com.skysoft.utils.ColorUtilities.RED_SHIFT
+import com.skysoft.utils.ColorUtilities.packRgb
 import java.net.URI
 import java.util.Optional
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
@@ -20,16 +26,16 @@ object SkysoftChat {
     internal const val MESSAGE_GRADIENT_START = 0xE8E8E8
     internal const val MESSAGE_GRADIENT_END = 0xFFFFFF
 
-    fun chat(message: String): ChatDeliveryResult =
+    fun chat(message: String): Boolean =
         chat(Component.literal(message))
 
-    fun success(message: String): ChatDeliveryResult =
+    fun success(message: String): Boolean =
         chat(message)
 
-    fun error(message: String): ChatDeliveryResult =
+    fun error(message: String): Boolean =
         chat(message)
 
-    fun link(message: String, url: String, hover: String = "Open $url"): ChatDeliveryResult =
+    fun link(message: String, url: String, hover: String = "Open $url"): Boolean =
         chat(
             Component.literal(message).withStyle {
                 it.withUnderlined(true)
@@ -38,15 +44,15 @@ object SkysoftChat {
             },
         )
 
-    fun chat(message: Component): ChatDeliveryResult {
+    fun chat(message: Component): Boolean {
         val text = prefixed(message)
         val minecraft = Minecraft.getInstance()
         if (minecraft.player == null) {
             SkysoftMod.LOGGER.info(text.string)
-            return ChatDeliveryResult.LOGGED_ONLY
+            return false
         }
         MinecraftClient.chat(minecraft).addClientSystemMessage(text)
-        return ChatDeliveryResult.DELIVERED
+        return true
     }
 
     fun feedback(source: FabricClientCommandSource, message: String) {
@@ -91,24 +97,14 @@ object SkysoftChat {
         val r = channel(start, end, RED_SHIFT, progress)
         val g = channel(start, end, GREEN_SHIFT, progress)
         val b = channel(start, end, BLUE_SHIFT, progress)
-        return (r shl RED_SHIFT) or (g shl GREEN_SHIFT) or b
+        return packRgb(r, g, b)
     }
 
     private fun channel(start: Int, end: Int, shift: Int, progress: Float): Int {
-        val from = (start shr shift) and RGB_CHANNEL_MASK
-        val to = (end shr shift) and RGB_CHANNEL_MASK
-        return (from + (to - from) * progress).toInt().coerceIn(RGB_CHANNEL_MIN, RGB_CHANNEL_MAX)
+        val from = (start shr shift) and COLOR_CHANNEL_MASK
+        val to = (end shr shift) and COLOR_CHANNEL_MASK
+        return (from + (to - from) * progress).toInt().coerceIn(COLOR_CHANNEL_MIN, COLOR_CHANNEL_MAX)
     }
 
-    private const val RED_SHIFT = 16
-    private const val GREEN_SHIFT = 8
     private const val BLUE_SHIFT = 0
-    private const val RGB_CHANNEL_MASK = 0xFF
-    private const val RGB_CHANNEL_MIN = 0
-    private const val RGB_CHANNEL_MAX = 255
-}
-
-enum class ChatDeliveryResult {
-    DELIVERED,
-    LOGGED_ONLY,
 }

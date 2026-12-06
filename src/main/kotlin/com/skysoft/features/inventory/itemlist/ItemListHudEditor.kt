@@ -6,13 +6,12 @@ import com.skysoft.config.SkysoftConfigGui
 import com.skysoft.config.core.HudPosition
 import com.skysoft.gui.HudEditorElement
 import com.skysoft.gui.HudEditorSnapshot
-import com.skysoft.gui.hudEditorSnapshot
+import com.skysoft.utils.NumberUtilities.fixedDecimals
 import com.skysoft.utils.gui.Rect
 import com.skysoft.utils.gui.TextFieldState
 import com.skysoft.utils.input.InputHandlingResult
 import com.skysoft.utils.render.LegacyTextRenderer
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import java.util.Locale
 import kotlin.math.roundToInt
 
 internal class ItemListHudEditorElement(private val currentLayout: () -> ItemListLayout?) : HudEditorElement {
@@ -92,7 +91,7 @@ internal class ItemListHudEditorElement(private val currentLayout: () -> ItemLis
         val positionSnapshot = position.snapshot()
         val settings = SkysoftConfigGui.config().items.itemList.settings
         val settingsSnapshot = Triple(settings.itemScale, settings.columns, settings.rows)
-        return hudEditorSnapshot(positionSnapshot to settingsSnapshot) {
+        return HudEditorSnapshot(positionSnapshot to settingsSnapshot) {
             position.restore(positionSnapshot)
             settings.itemScale = settingsSnapshot.first
             settings.columns = settingsSnapshot.second
@@ -112,7 +111,7 @@ internal class ItemListHudEditorElement(private val currentLayout: () -> ItemLis
         val itemScale = currentLayout()?.itemScale ?: settings.itemScale
         return listOf(
             "§7Width: §e$width§7, visible grid: §e${currentLayout()?.columns ?: 0} x $rows",
-            "§7Item size: §e${"%.1f".format(Locale.US, itemScale)}x",
+            "§7Item size: §e${itemScale.fixedDecimals(1)}x",
         )
     }
 
@@ -193,7 +192,7 @@ internal class ItemListSearchHudEditorElement(
         val sources = itemList.sources
         val positionSnapshot = sources.searchPosition.snapshot()
         val values = positionSnapshot to (sources.searchWidth to itemList.settings.itemScale)
-        return hudEditorSnapshot(values) {
+        return HudEditorSnapshot(values) {
             sources.searchPosition.restore(positionSnapshot)
             sources.searchWidth = values.second.first
             itemList.settings.itemScale = values.second.second
@@ -225,17 +224,17 @@ internal class ItemListSearchHudEditorElement(
     override fun openConfig() = SkysoftConfigGui.open("Item List")
 }
 
-internal fun itemListScaleAfterEditorScroll(currentScale: Float, scrollY: Double): Float = when {
+private fun itemListScaleAfterEditorScroll(currentScale: Float, scrollY: Double): Float = when {
     scrollY > 0.0 -> currentScale + ItemListSettingsConfig.ITEM_SCALE_STEP
     scrollY < 0.0 -> currentScale - ItemListSettingsConfig.ITEM_SCALE_STEP
     else -> currentScale
 }.coerceIn(ItemListSettingsConfig.MIN_ITEM_SCALE, ItemListSettingsConfig.MAX_ITEM_SCALE)
 
-internal fun itemListColumnsAfterEditorDrag(
+private fun itemListColumnsAfterEditorDrag(
     startColumns: Int,
     horizontalDelta: Int,
     slotSize: Int,
-    maximumColumns: Int = ItemListSettingsConfig.MAX_COLUMNS,
+    maximumColumns: Int,
 ): Int {
     require(slotSize > 0)
     require(maximumColumns >= ItemListSettingsConfig.MIN_COLUMNS)
@@ -245,7 +244,7 @@ internal fun itemListColumnsAfterEditorDrag(
     )
 }
 
-internal fun itemListSearchWidthAfterEditorScroll(currentWidth: Int, scrollY: Double): Int = when {
+private fun itemListSearchWidthAfterEditorScroll(currentWidth: Int, scrollY: Double): Int = when {
     scrollY > 0.0 -> currentWidth + ItemListSourcesConfig.SEARCH_WIDTH_STEP
     scrollY < 0.0 -> currentWidth - ItemListSourcesConfig.SEARCH_WIDTH_STEP
     else -> currentWidth

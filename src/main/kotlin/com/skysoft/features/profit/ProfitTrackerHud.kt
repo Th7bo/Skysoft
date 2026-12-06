@@ -1,8 +1,9 @@
 package com.skysoft.features.profit
 
+import com.skysoft.gui.RenderableHudEditorElement
 import com.skysoft.config.SkysoftConfigGui
 import com.skysoft.data.hypixel.HypixelLocationState
-import com.skysoft.features.inventory.InventoryOverlayInput
+import com.skysoft.gui.InventoryOverlayInput
 import com.skysoft.gui.GuiOverlay
 import com.skysoft.gui.GuiOverlayContextType
 import com.skysoft.gui.GuiOverlayLayer
@@ -10,10 +11,8 @@ import com.skysoft.gui.GuiOverlayRegistry
 import com.skysoft.gui.HudEditorElement
 import com.skysoft.gui.HudEditorRegistry
 import com.skysoft.gui.OverlayControlArea
-import com.skysoft.gui.OverlayControlMouse
 import com.skysoft.gui.transform
 import com.skysoft.utils.input.InputHandlingResult
-import com.skysoft.utils.input.InputUtilities
 import com.skysoft.gui.tooltip.SkysoftNativeTooltip
 import com.skysoft.utils.MinecraftClient
 import net.minecraft.client.Minecraft
@@ -29,25 +28,18 @@ private var isTrackerHovered = false
 private val itemPanel = ProfitTrackerItemPanel()
 private val hudControls = ProfitTrackerHudControls(itemPanel)
 private val hudContent = ProfitTrackerHudContent(hudControls)
+
 object ProfitTrackerHudInput {
-    @JvmStatic
     fun handleKeyPress(event: KeyEvent): InputHandlingResult {
-        val target = itemPanelTarget?.takeIf { it.isVisible() } ?: return InputHandlingResult.IGNORED
-        return if (hudControls.wasKeyPressHandled(target, event)) {
-            InputHandlingResult.CONSUMED
-        } else {
-            InputHandlingResult.IGNORED
-        }
+        val target = visibleItemPanelTarget() ?: return InputHandlingResult.IGNORED
+        return InputHandlingResult.from(hudControls.wasKeyPressHandled(target, event))
     }
 
-    @JvmStatic
     fun handleCharTyped(event: CharacterEvent): InputHandlingResult =
-        if (itemPanelTarget?.takeIf { it.isVisible() } != null && hudControls.wasCharTypedHandled(event)) {
-            InputHandlingResult.CONSUMED
-        } else {
-            InputHandlingResult.IGNORED
-        }
+        InputHandlingResult.from(visibleItemPanelTarget() != null && hudControls.wasCharTypedHandled(event))
 }
+
+private fun visibleItemPanelTarget(): ProfitTrackerTarget? = itemPanelTarget?.takeIf { it.isVisible() }
 
 internal fun registerProfitTrackerHud() {
     registerMouseCapture()
@@ -70,17 +62,13 @@ internal fun registerProfitTrackerHud() {
 
 private fun profitTrackerHudEditorElement(target: ProfitTrackerTarget): HudEditorElement {
     val config = target.config
-    return object : HudEditorElement {
+    return object : RenderableHudEditorElement {
         override val id: String = "profit_tracker_${target.storageKey.lowercase()}"
         override val label: String get() = "${target.displayName} Profit Tracker"
         override val position get() = config.position
         override val hasEditorBackground: Boolean get() = !config.details.showBackground
-        override fun width(): Int = currentEditorRenderable()?.width ?: 0
-        override fun height(): Int = currentEditorRenderable()?.height ?: 0
+        override fun hudRenderable() = currentEditorRenderable()
         override fun isVisible(): Boolean = isProfitTrackerHudVisible() && target.isVisible()
-        override fun renderEditor(context: GuiGraphicsExtractor) {
-            currentEditorRenderable()?.render(context)
-        }
         override fun openConfig() = target.customId?.let(CustomProfitTrackerConfigScreen::open)
             ?: SkysoftConfigGui.open(target.displayName)
 
@@ -106,18 +94,17 @@ private fun renderProfitTracker(context: GuiGraphicsExtractor) {
     val inventoryScreen = MinecraftClient.screen(minecraft) as? AbstractContainerScreen<*>
     val inventoryOpen = inventoryScreen != null
     if (!inventoryOpen) clearProfitTrackerInteraction()
-    if (itemPanelTarget?.takeIf { it.isVisible() } == null) {
+    if (visibleItemPanelTarget() == null) {
         itemPanelTarget = null
         itemPanel.clear()
     }
     hoveredControl = null
     hoveredTracker = null
     isTrackerHovered = false
-    val (mouseX, mouseY) = InputUtilities.scaledMousePosition(minecraft)
-    val (normalMouseX, normalMouseY) = OverlayControlMouse.normalPoint(mouseX, mouseY)
-    val (screenMouseX, screenMouseY) = OverlayControlMouse.screenPoint(mouseX, mouseY)
-    val interactive = inventoryScreen != null &&
-        !InventoryOverlayInput.isPointCovered(inventoryScreen, screenMouseX.toDouble(), screenMouseY.toDouble())
+    val pointer = InventoryOverlayInput.pointer(inventoryScreen)
+    val (normalMouseX, normalMouseY) = pointer.normal
+    val (screenMouseX, screenMouseY) = pointer.screen
+    val interactive = pointer.isInteractive
     targets.forEach { target ->
         context.nextStratum()
         renderPositioned(
@@ -242,14 +229,14 @@ private fun registerMouseCapture() {
             hudControls.wasClickHandled(screen, it, action, click.button())
         } == true
         if (!panelHovered && !opensPanel && (action != null || !handled)) itemPanel.close()
-        if (handled || panelHovered) InputHandlingResult.CONSUMED else InputHandlingResult.IGNORED
+        InputHandlingResult.from(handled || panelHovered)
     }
     InventoryOverlayInput.registerScrollHandler("Profit Tracker mouse scroll", isActive) {
             screen, mouseX, mouseY, verticalAmount ->
         when {
             InventoryOverlayInput.isPointCovered(screen, mouseX, mouseY) ->
                 InputHandlingResult.IGNORED
-            itemPanelTarget?.takeIf { it.isVisible() } == null && hoveredTracker == null ->
+            visibleItemPanelTarget() == null && hoveredTracker == null ->
                 InputHandlingResult.IGNORED
             itemPanelTarget?.let { itemPanel.wasSearchScrollHandled(it, verticalAmount) } == true ->
                 InputHandlingResult.CONSUMED

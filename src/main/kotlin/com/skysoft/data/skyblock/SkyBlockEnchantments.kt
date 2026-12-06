@@ -2,7 +2,7 @@ package com.skysoft.data.skyblock
 
 import com.google.gson.Gson
 import com.skysoft.config.SkysoftConfigGui
-import com.skysoft.utils.TextUtilities.removeColor
+import com.skysoft.utils.TextUtilities.cleanSkyBlockText
 import java.io.StringReader
 import java.util.Locale
 import net.minecraft.world.item.ItemStack
@@ -29,22 +29,20 @@ internal object SkyBlockEnchantments {
             if (key in providers) return@forEach
             val tier = enchantmentTier(enchantment.id)
             val displayName = arabicDisplayName(enchantment.name, tier)
-            val sources = buildList {
-                if (enchantment.bazaarable) {
-                    add(SkyBlockInfoSource(SkyBlockInfoSourceKind.BAZAAR, "Bazaar"))
-                }
-            }.distinct()
+            val sources = listOfNotNull(
+                SkyBlockInfoSource(SkyBlockInfoSourceKind.BAZAAR, "Bazaar").takeIf { enchantment.bazaarable },
+            )
             entries += ItemListEntry(
                 key = key,
                 displayName = displayName,
-                source = SKYBLOCK_SOURCE,
+                source = CatalogSources.SKYBLOCK,
                 searchableText = "${enchantment.name} $displayName ${enchantment.id}".lowercase(Locale.ROOT),
                 formattedDisplayName = if (isUltimate(enchantment.id)) "§d$displayName" else displayName,
             )
             info[key] = SkyBlockItemInfo(
                 key = key,
                 displayName = displayName,
-                source = SKYBLOCK_SOURCE,
+                source = CatalogSources.SKYBLOCK,
                 rarity = enchantmentRarity(enchantment.lore),
                 lore = enchantment.lore,
                 enchantment = enchantment.applicableOn.takeIf(String::isNotBlank)?.let {
@@ -64,7 +62,7 @@ internal object SkyBlockEnchantments {
     }
 
     private fun enchantmentRarity(lore: List<String>): String? {
-        val name = lore.lastOrNull { it.isNotBlank() }?.removeColor()?.trim()?.replace(' ', '_') ?: return null
+        val name = lore.lastOrNull { it.isNotBlank() }?.cleanSkyBlockText()?.replace(' ', '_') ?: return null
         return SkyBlockRarity.getByName(name)?.name?.replace('_', ' ')
     }
 
@@ -78,7 +76,6 @@ internal object SkyBlockEnchantments {
         return "$SKYBLOCK_WIKI_PAGE_URL$page#${page}_$romanTier"
     }
 
-    private const val SKYBLOCK_SOURCE = "skyblock"
     private const val ULTIMATE_ENCHANTMENT_PREFIX = "ENCHANTMENT_ULTIMATE_"
     private val TIER_SUFFIX = Regex(" [IVXLCDM]+$")
 }
@@ -92,11 +89,11 @@ internal data class BundledEnchantment(
     val applyCost: Int? = null,
 )
 
-internal fun normalizeEnchantmentLore(source: List<String>): List<String> {
+private fun normalizeEnchantmentLore(source: List<String>): List<String> {
     val lines = source.filter(String::isNotBlank)
     return buildList {
         lines.forEach { line ->
-            val plain = line.replace(COLOR_CODE, "").trim()
+            val plain = line.cleanSkyBlockText()
             val startsSection = plain.startsWith("Applicable on:") ||
                 plain.startsWith("Use this ") ||
                 plain.matches(RARITY_LINE)
@@ -106,7 +103,6 @@ internal fun normalizeEnchantmentLore(source: List<String>): List<String> {
     }
 }
 
-private val COLOR_CODE = Regex("§.")
 private val RARITY_LINE = Regex("(COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL|VERY SPECIAL).*", RegexOption.IGNORE_CASE)
 
 internal fun enchantmentItemId(id: String, level: Int): String {

@@ -4,6 +4,7 @@ import com.skysoft.config.DianaBurrowDistanceFormat
 import com.skysoft.utils.ColorUtilities.toColor
 import com.skysoft.utils.MinecraftClient
 import com.skysoft.utils.WorldVec
+import com.skysoft.utils.location
 import com.skysoft.utils.render.BlockHighlightRenderer
 import com.skysoft.utils.render.LineBoxRenderer
 import com.skysoft.utils.render.SkysoftRenderContext
@@ -14,7 +15,6 @@ import com.skysoft.utils.toWorldVec
 import java.awt.Color
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.Font
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.phys.shapes.CollisionContext
@@ -98,7 +98,7 @@ internal object WaypointWorldRenderer {
         val label = Component.literal(heading)
         if (details.showDistance) {
             val player = Minecraft.getInstance().player ?: return
-            val distance = point.position.blockCenter().distance(player.position().toWorldVec())
+            val distance = point.position.blockCenter().distance(player.location)
             if (heading.isNotEmpty()) label.append(" ")
             label.append(
                 Component.literal("(${DianaBurrowDistanceFormat.DECIMAL_METERS.format(distance)})")
@@ -109,7 +109,6 @@ internal object WaypointWorldRenderer {
         val labelStyle = WorldLabelStyle(
             textColor = if (selected) Color.WHITE.rgb else color.rgb,
             backgroundColor = if (details.labelBackground) LABEL_BACKGROUND else 0,
-            displayMode = Font.DisplayMode.SEE_THROUGH,
             maxRenderDistance = details.renderDistance.toDouble() + LABEL_HEIGHT,
             maxScale = MAX_LABEL_SCALE,
         )

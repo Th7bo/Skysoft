@@ -9,24 +9,21 @@ object ColorUtilities {
     const val RGB_MASK = 0x00FFFFFF
     const val COLOR_CHANNEL_MIN = 0
     const val COLOR_CHANNEL_MAX = 255
+    const val RED_SHIFT = 16
+    const val GREEN_SHIFT = 8
+    const val COLOR_CHANNEL_MASK = 0xFF
+
+    fun packRgb(red: Int, green: Int, blue: Int): Int = (red shl RED_SHIFT) or (green shl GREEN_SHIFT) or blue
 
     fun Color.addAlpha(alpha: Int): Color = Color(red, green, blue, alpha)
     fun Color.toChromaColor(alpha: Int = this.alpha): ChromaColour = ChromaColour.fromRGB(red, green, blue, 0, alpha)
     fun ChromaColour.toColor(): Color = getEffectiveColour()
-    fun ChromaColour.withOpacity(opacity: Float): ChromaColour {
-        val color = toColor()
-        return Color(
-            color.red,
-            color.green,
-            color.blue,
-            (color.alpha * opacity).roundToInt().coerceIn(COLOR_CHANNEL_MIN, COLOR_CHANNEL_MAX),
-        ).toChromaColor()
-    }
+    fun ChromaColour.withOpacity(opacity: Float): ChromaColour = toColor().withScaledAlpha(opacity.toDouble()).toChromaColor()
 
-    fun Color.toPackedArgb(alphaScale: Double): Int {
-        val scaledAlpha = (alpha * alphaScale).roundToInt().coerceIn(COLOR_CHANNEL_MIN, COLOR_CHANNEL_MAX)
-        return rgb.withAlpha(scaledAlpha)
-    }
+    fun Color.withScaledAlpha(alphaScale: Double): Color =
+        addAlpha((alpha * alphaScale).roundToInt().coerceIn(COLOR_CHANNEL_MIN, COLOR_CHANNEL_MAX))
+
+    fun Color.toPackedArgb(alphaScale: Double): Int = withScaledAlpha(alphaScale).rgb
 
     fun Int.hasVisibleAlpha(): Boolean =
         (this ushr ARGB_ALPHA_SHIFT) != COLOR_CHANNEL_MIN

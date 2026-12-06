@@ -8,6 +8,7 @@ import com.skysoft.features.loot.RareLootContextContributor
 import com.skysoft.features.loot.RareLootContextRegistry
 import com.skysoft.features.loot.RareLootDropCount
 import com.skysoft.features.loot.RareLootShareReceipt
+import com.skysoft.utils.PlayerUtilities.localPlayerName
 import com.skysoft.utils.chat.ChatEvents
 import com.skysoft.utils.chat.ChatMessage
 import com.skysoft.utils.chat.ChatMessageVisibility
@@ -52,7 +53,7 @@ internal object MythologicalRitualTracker {
     }
 
     private fun handleVisibleMessage(message: ChatMessage) {
-        if (!isEnabled() || !message.isSystemLike || !DianaEventState.isOnHub()) return
+        if (!message.isSystemLike || !DianaEventState.isOnHub()) return
         if (RareLootChatParser.parse(message.cleanText) != null) return
         val now = System.currentTimeMillis()
         val lootShareMob = RareLootShareReceipt.assistedPlayer(message.cleanText)
@@ -63,12 +64,12 @@ internal object MythologicalRitualTracker {
     }
 
     private fun handlePartyMessage(message: ChatMessage) {
-        if (!isEnabled() || !config.partyCommands.enabled) return
+        if (!config.partyCommands.enabled) return
         SkysoftPartyShare.markPartyChatObserved()
         val state = MythologicalRitualTrackerRepository.displayStateOrNull() ?: return
         val response = MythologicalRitualPartyCommands.response(
             body = message.body,
-            localPlayerName = DianaRareMobRuntime.localPlayerName(),
+            localPlayerName = localPlayerName(),
             state = state,
             enabledCommands = config.partyCommands.settings.commands.get(),
         ) ?: return
@@ -96,7 +97,6 @@ internal object MythologicalRitualTracker {
             DianaRareMobSharing.likelyRemoteRareLoot
 
         override fun recordDrop(drop: RareLootChatDrop, lootshare: Boolean, now: Long): RareLootDropCount? {
-            if (!isEnabled() || !DianaEventState.isOnHub()) return null
             val isLootShareDrop = lootshare || lootShareWindow.isActive(now)
             var dropCount: RareLootDropCount? = null
             MythologicalRitualTrackerRepository.update { state ->

@@ -1,5 +1,7 @@
 package com.skysoft.utils.render
 
+import com.mojang.blaze3d.vertex.PoseStack
+import com.mojang.blaze3d.vertex.VertexConsumer
 import com.skysoft.utils.MinecraftRenderer
 import com.skysoft.utils.WorldVec
 import com.skysoft.utils.toWorldVec
@@ -9,6 +11,9 @@ import net.minecraft.network.chat.Component
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.resources.Identifier
+import net.minecraft.world.level.ClipContext
+import net.minecraft.world.phys.HitResult
+import net.minecraft.world.phys.Vec3
 
 object WorldLabelRenderer {
     fun draw(
@@ -93,6 +98,7 @@ object WorldLabelRenderer {
         style: WorldLabelStyle,
         render: (Font, Float) -> Unit,
     ) {
+        if (style.hideBehindWalls && !isVisibleFromCamera(context, anchor)) return
         val font = Minecraft.getInstance().font
         val cameraPosition = context.camera.position().toWorldVec()
         val distance = cameraPosition.distance(anchor).coerceAtLeast(MIN_DISTANCE)
@@ -113,6 +119,21 @@ object WorldLabelRenderer {
         }
     }
 
+    private fun isVisibleFromCamera(context: SkysoftRenderContext, anchor: WorldVec): Boolean {
+        val level = Minecraft.getInstance().level ?: return false
+        val cameraEntity = context.camera.entity() ?: return false
+        val hit = level.clip(
+            ClipContext(
+                context.camera.position(),
+                Vec3(anchor.x, anchor.y, anchor.z),
+                ClipContext.Block.VISUAL,
+                ClipContext.Fluid.NONE,
+                cameraEntity,
+            ),
+        )
+        return hit.type == HitResult.Type.MISS
+    }
+
     private fun submitText(
         context: SkysoftRenderContext,
         component: Component,
@@ -120,27 +141,25 @@ object WorldLabelRenderer {
         y: Float,
         style: WorldLabelStyle,
     ) {
-        if (style.displayMode == Font.DisplayMode.SEE_THROUGH) {
-            context.submitNodeCollector.submitText(
-                context.matrices,
-                x,
-                y,
-                component.visualOrderText,
-                style.shadow,
-                Font.DisplayMode.NORMAL,
-                LightCoordsUtil.FULL_BRIGHT,
-                style.textColor,
-                style.backgroundColor,
-                style.outlineColor,
-            )
-        }
+        submitTextLayer(context, component, x, y, style, Font.DisplayMode.NORMAL)
+        submitTextLayer(context, component, x, y, style, Font.DisplayMode.SEE_THROUGH)
+    }
+
+    private fun submitTextLayer(
+        context: SkysoftRenderContext,
+        component: Component,
+        x: Float,
+        y: Float,
+        style: WorldLabelStyle,
+        displayMode: Font.DisplayMode,
+    ) {
         context.submitNodeCollector.submitText(
             context.matrices,
             x,
             y,
             component.visualOrderText,
             style.shadow,
-            style.displayMode,
+            displayMode,
             LightCoordsUtil.FULL_BRIGHT,
             style.textColor,
             style.backgroundColor,
@@ -175,26 +194,22 @@ object WorldLabelRenderer {
     }
 
     private fun submitHeadQuad(
-        vertices: com.mojang.blaze3d.vertex.VertexConsumer,
-        pose: com.mojang.blaze3d.vertex.PoseStack.Pose,
+        vertices: VertexConsumer,
+        pose: PoseStack.Pose,
         minU: Float,
         minV: Float,
         maxU: Float,
         maxV: Float,
         z: Float,
     ) {
-        vertices.addVertex(pose, -HeadGeometry.HALF_SIZE, -HeadGeometry.SIZE, z)
-            .setColor(HeadGeometry.COLOR).setUv(minU, minV)
-            .setLight(LightCoordsUtil.FULL_BRIGHT)
-        vertices.addVertex(pose, -HeadGeometry.HALF_SIZE, 0f, z)
-            .setColor(HeadGeometry.COLOR).setUv(minU, maxV)
-            .setLight(LightCoordsUtil.FULL_BRIGHT)
-        vertices.addVertex(pose, HeadGeometry.HALF_SIZE, 0f, z)
-            .setColor(HeadGeometry.COLOR).setUv(maxU, maxV)
-            .setLight(LightCoordsUtil.FULL_BRIGHT)
-        vertices.addVertex(pose, HeadGeometry.HALF_SIZE, -HeadGeometry.SIZE, z)
-            .setColor(HeadGeometry.COLOR).setUv(maxU, minV)
-            .setLight(LightCoordsUtil.FULL_BRIGHT)
+        submitHeadVertex(vertices, pose, -HeadGeometry.HALF_SIZE, -HeadGeometry.SIZE, z, minU, minV)
+        submitHeadVertex(vertices, pose, -HeadGeometry.HALF_SIZE, 0f, z, minU, maxV)
+        submitHeadVertex(vertices, pose, HeadGeometry.HALF_SIZE, 0f, z, maxU, maxV)
+        submitHeadVertex(vertices, pose, HeadGeometry.HALF_SIZE, -HeadGeometry.SIZE, z, maxU, minV)
+    }
+
+    private fun submitHeadVertex(vertices: VertexConsumer, pose: PoseStack.Pose, x: Float, y: Float, z: Float, u: Float, v: Float) {
+        vertices.addVertex(pose, x, y, z).setColor(HeadGeometry.COLOR).setUv(u, v).setLight(LightCoordsUtil.FULL_BRIGHT)
     }
 
     private const val MIN_DISTANCE = 0.001
@@ -236,7 +251,7 @@ data class WorldLabelStyle(
     val backgroundColor: Int = 0,
     val outlineColor: Int = 0,
     val shadow: Boolean = true,
-    val displayMode: Font.DisplayMode = Font.DisplayMode.SEE_THROUGH,
+    val hideBehindWalls: Boolean = false,
 ) {
     fun scaleAt(distance: Double): Float = (distance.coerceAtMost(maxRenderDistance) / scaleDistance * scaleMultiplier)
         .coerceIn(minScale, maxScale).toFloat()

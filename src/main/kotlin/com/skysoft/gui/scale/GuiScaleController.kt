@@ -3,7 +3,7 @@ package com.skysoft.gui.scale
 import com.mojang.blaze3d.platform.Window
 import com.skysoft.config.InventoryScreenConfig
 import com.skysoft.config.SkysoftConfigGui
-import com.skysoft.features.inventory.StorageOverlayController
+import com.skysoft.features.inventory.storage.StorageOverlayController
 import com.skysoft.utils.SkysoftErrorBoundary
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
@@ -64,7 +64,6 @@ class GuiScaleController private constructor() {
             supportsInventoryScale(screen) &&
                 (usesConfiguredInventoryScale(screen) || shouldCapStorageOverlayScale(screen))
 
-        @JvmStatic
         fun usesSeparateTooltipScale(screen: Screen?): Boolean =
             config().separateTooltipGuiScale && supportsInventoryScale(screen)
 
@@ -75,13 +74,12 @@ class GuiScaleController private constructor() {
             return scales.normal() != scales.inventory()
         }
 
-        @JvmStatic
         fun resolve(screen: Screen?, window: Window): ResolvedScales {
             val config = config()
-            val normal = resolve(window, minecraft.options.guiScale().get())
-            val tooltip = resolve(window, config.settings.tooltipGuiScale)
+            val normal = resolveConfiguredScale(window, minecraft.options.guiScale().get())
+            val tooltip = resolveConfiguredScale(window, config.settings.tooltipGuiScale)
             val configuredInventory = if (usesConfiguredInventoryScale(screen)) {
-                resolve(window, config.settings.inventoryGuiScale)
+                resolveConfiguredScale(window, config.settings.inventoryGuiScale)
             } else {
                 normal
             }
@@ -96,11 +94,9 @@ class GuiScaleController private constructor() {
         fun useInventoryScale(screen: Screen?, window: Window): WindowScaleOverride =
             WindowScaleOverride.create(window, resolve(screen, window).inventory())
 
-        @JvmStatic
         fun useTooltipScale(screen: Screen?, window: Window): WindowScaleOverride =
             WindowScaleOverride.create(window, resolve(screen, window).tooltip())
 
-        @JvmStatic
         fun convertCoordinate(coordinate: Int, sourceScale: Int, targetScale: Int): Int =
             Math.round(coordinate * sourceScale.coerceAtLeast(1) / targetScale.coerceAtLeast(1).toFloat())
 
@@ -134,7 +130,6 @@ class GuiScaleController private constructor() {
         @JvmStatic
         fun takeRenderBatch(): RenderBatch? = pendingRenderBatch.also { pendingRenderBatch = null }
 
-        @JvmStatic
         fun areOverlaysUsingNormalCoordinates(): Boolean = overlaysUseNormalCoordinates
 
         internal fun <T> withNormalOverlayCoordinates(window: Window, normalScale: Int, render: () -> T): T =
@@ -148,7 +143,7 @@ class GuiScaleController private constructor() {
                 }
             }
 
-        private fun resolve(window: Window, configuredScale: Int): Int =
+        internal fun resolveConfiguredScale(window: Window, configuredScale: Int): Int =
             window.calculateScale(configuredScale.coerceAtLeast(0), minecraft.isEnforceUnicode).coerceAtLeast(1)
 
         private fun supportsInventoryScale(screen: Screen?): Boolean =
@@ -162,7 +157,7 @@ class GuiScaleController private constructor() {
             }
 
         private fun shouldCapStorageOverlayScale(screen: Screen?): Boolean {
-            val normalScale = resolve(minecraft.window, minecraft.options.guiScale().get())
+            val normalScale = resolveConfiguredScale(minecraft.window, minecraft.options.guiScale().get())
             return capStorageOverlayScale(
                 normalScale,
                 isStorageOverlayActive(screen),
