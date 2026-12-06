@@ -1,7 +1,9 @@
 package com.skysoft.gui.tooltip
 
 import net.minecraft.client.gui.screens.Screen
+import org.joml.Vector2i
 import kotlin.math.abs
+import kotlin.math.pow
 
 internal class TooltipPanSession(
     val screen: Screen?,
@@ -18,6 +20,9 @@ internal class TooltipPanSession(
     private var targetY = 0.0
     private var displayedX = 0.0
     private var displayedY = 0.0
+    var zoom = 1.0
+        private set
+    private var pinnedCorner: Vector2i? = null
 
     init {
         clampMotion()
@@ -40,6 +45,7 @@ internal class TooltipPanSession(
         anchorY = nextAnchorY
         frame = nextFrame
         lastObservedNanos = observedAt
+        restorePinnedCorner()
         clampMotion()
     }
 
@@ -47,6 +53,26 @@ internal class TooltipPanSession(
         targetX += x
         targetY += y
         clampMotion()
+    }
+
+    /**
+     * Scales the tooltip by [steps] wheel notches, keeping its top-left corner where it already sits so the lines
+     * being read stay under the cursor instead of jumping when the layout is measured again.
+     */
+    fun zoomBy(steps: Double, step: Double, minimum: Double, maximum: Double) {
+        val next = (zoom * (1.0 + step).pow(steps)).coerceIn(minimum, maximum)
+        if (next == zoom) return
+        pinnedCorner = Vector2i(
+            Math.round(frame.x + displayedX).toInt(),
+            Math.round(frame.y + displayedY).toInt(),
+        )
+        zoom = next
+    }
+
+    fun reset() {
+        zoom = 1.0
+        pinnedCorner = null
+        center()
     }
 
     fun center() {
@@ -77,6 +103,15 @@ internal class TooltipPanSession(
         displayedY = settle(displayedY + (targetY - displayedY) * amount, targetY)
     }
 
+    private fun restorePinnedCorner() {
+        val corner = pinnedCorner ?: return
+        pinnedCorner = null
+        targetX = (corner.x - frame.x).toDouble()
+        targetY = (corner.y - frame.y).toDouble()
+        displayedX = targetX
+        displayedY = targetY
+    }
+
     private fun clampMotion() {
         targetX = frame.clampX(targetX)
         targetY = frame.clampY(targetY)
@@ -99,11 +134,16 @@ internal data class TooltipPanFrame(
     val height: Int,
     val viewportWidth: Int,
     val viewportHeight: Int,
+    /**
+     * How much of the tooltip has to stay inside the viewport. A negative margin lets the tooltip be pushed entirely
+     * past an edge, which is what makes the far side of a tooltip taller than the screen reachable.
+     */
+    val edgeMargin: Int = EDGE_GAP,
 ) {
-    private val minX = EDGE_GAP - width - x
-    private val maxX = viewportWidth - EDGE_GAP - x
-    private val minY = EDGE_GAP - height - y
-    private val maxY = viewportHeight - EDGE_GAP - y
+    private val minX = edgeMargin - width - x
+    private val maxX = viewportWidth - edgeMargin - x
+    private val minY = edgeMargin - height - y
+    private val maxY = viewportHeight - edgeMargin - y
 
     fun clampX(value: Double): Double = clampPan(value, minX, maxX)
 

@@ -17,6 +17,8 @@ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositione
 import net.minecraft.util.FormattedCharSequence
 import org.joml.Vector2i
 import org.joml.Vector2ic
+import kotlin.math.ceil
+import kotlin.math.max
 
 interface TooltipScrollExcludedScreen
 
@@ -28,6 +30,22 @@ object TooltipViewport {
     private val minecraft = Minecraft.getInstance()
     private var session: TooltipPanSession? = null
     private var wasResetKeyPressedLastTick = false
+
+    /** Zoom the tooltip currently being drawn is scaled by; only meaningful inside a [useRenderZoom] scope. */
+    var renderZoom = 1.0
+        private set
+
+    /**
+     * Pins the zoom for one tooltip render. Holding it fixed for the whole render is what lets the positioner measure
+     * the tooltip at exactly the size it ends up on screen, instead of a size the wheel may have changed part-way
+     * through.
+     */
+    @JvmStatic
+    fun useRenderZoom(): RenderZoomScope {
+        val settings = config()
+        renderZoom = if (settings.enabled && isEnabledForCurrentScreen(settings)) currentSession()?.zoom ?: 1.0 else 1.0
+        return RenderZoomScope(renderZoom)
+    }
 
     @JvmStatic
     fun decorate(
@@ -63,13 +81,13 @@ object TooltipViewport {
         }
         if (!hasVisibleSession()) {
             wasResetKeyPressedLastTick = false
-            if (settings.details.resetPositionWhenNotHovered) session?.center()
+            if (settings.details.resetPositionWhenNotHovered) session?.reset()
             return
         }
 
         val activeSession = checkNotNull(session)
         val isResetPressed = isKeyDown(settings.settings.resetTooltipKey)
-        if (isResetPressed && !wasResetKeyPressedLastTick) activeSession.center()
+        if (isResetPressed && !wasResetKeyPressedLastTick) activeSession.reset()
         wasResetKeyPressedLastTick = isResetPressed
 
         val speed = settings.settings.keyboardScrollingSpeed
@@ -98,16 +116,14 @@ object TooltipViewport {
     fun clear() {
         session = null
         wasResetKeyPressedLastTick = false
+        renderZoom = 1.0
     }
 
     private fun didHandleMouseScroll(horizontal: Double, vertical: Double, ignoredHorizontalKey: Int): Boolean {
         val settings = config()
-        if (
-            !settings.enabled ||
-            !settings.settings.enableScrollWheel ||
-            !isEnabledForCurrentScreen(settings) ||
-            !hasVisibleSession()
-        ) return false
+        if (!settings.enabled || !isEnabledForCurrentScreen(settings) || !hasVisibleSession()) return false
+        if (didHandleMouseZoom(settings, vertical)) return true
+        if (!settings.settings.enableScrollWheel) return false
 
         val pansHorizontally = horizontal != 0.0 || isHorizontalModifierDown(settings, ignoredHorizontalKey)
         var x = horizontal * settings.settings.mouseScrollingSpeed
@@ -124,12 +140,22 @@ object TooltipViewport {
         return true
     }
 
+    private fun didHandleMouseZoom(settings: TooltipScrollConfig, vertical: Double): Boolean {
+        if (vertical == 0.0 || !settings.settings.enableZoom || !isKeyDown(settings.settings.zoomKey)) return false
+        val minimum = settings.details.minimumZoom / PERCENT_SCALE
+        val maximum = max(minimum, settings.details.maximumZoom / PERCENT_SCALE)
+        checkNotNull(session).zoomBy(vertical, settings.settings.zoomSpeed / PERCENT_SCALE, minimum, maximum)
+        return true
+    }
+
+    private fun currentSession(): TooltipPanSession? =
+        session?.takeIf { it.screen === MinecraftClient.screen(minecraft) }
+
     private fun hasVisibleSession(): Boolean = hasVisibleSession(System.nanoTime())
 
     private fun hasVisibleSession(now: Long): Boolean {
-        val activeSession = session ?: return false
-        return activeSession.screen === MinecraftClient.screen(minecraft) &&
-            now - activeSession.lastObservedNanos <= VISIBILITY_GRACE_NANOS
+        val activeSession = currentSession() ?: return false
+        return now - activeSession.lastObservedNanos <= VISIBILITY_GRACE_NANOS
     }
 
     private fun isEnabledForCurrentScreen(settings: TooltipScrollConfig): Boolean =
@@ -183,15 +209,21 @@ object TooltipViewport {
             tooltipWidth: Int,
             tooltipHeight: Int,
         ): Vector2ic {
-            val base = original.positionTooltip(screenWidth, screenHeight, x, y, tooltipWidth, tooltipHeight)
+            // The pose is scaled by the zoom, so measure and clamp the tooltip at the size it lands on screen and
+            // convert the result back into the tooltip's own (zoomed) coordinates.
+            val zoom = renderZoom
+            val zoomedWidth = zoomed(tooltipWidth, zoom)
+            val zoomedHeight = zoomed(tooltipHeight, zoom)
+            val base = original.positionTooltip(screenWidth, screenHeight, x, y, zoomedWidth, zoomedHeight)
             val screen = MinecraftClient.screen(minecraft)
             val frame = TooltipPanFrame(
                 x = base.x(),
                 y = base.y(),
-                width = tooltipWidth,
-                height = tooltipHeight,
+                width = zoomedWidth,
+                height = zoomedHeight,
                 viewportWidth = screenWidth,
                 viewportHeight = screenHeight,
+                edgeMargin = edgeMargin(config().details.allowOffScreen),
             )
             val now = System.nanoTime()
             val isExpired = !hasVisibleSession(now)
@@ -210,19 +242,41 @@ object TooltipViewport {
                 val hasChangedTarget = activeSession.isDifferentTarget(identity, anchorX, anchorY)
                 activeSession.observe(identity, anchorX, anchorY, frame, now)
                 if (config().details.resetPositionWhenNotHovered && (isExpired || hasChangedTarget)) {
-                    activeSession.center()
+                    activeSession.reset()
                     activeSession.alignTallTooltipToTop(config().details.startOnTop)
                 }
             }
             val currentSession = checkNotNull(session)
-            currentSession.advance(config().details.scrollSmoothness / 100.0)
-            return Vector2i(base.x() + currentSession.roundedX(), base.y() + currentSession.roundedY())
+            currentSession.advance(config().details.scrollSmoothness / PERCENT_SCALE)
+            return Vector2i(
+                unzoomed(base.x() + currentSession.roundedX(), zoom),
+                unzoomed(base.y() + currentSession.roundedY(), zoom),
+            )
+        }
+    }
+
+    class RenderZoomScope internal constructor(val zoom: Double) : AutoCloseable {
+        override fun close() {
+            renderZoom = 1.0
         }
     }
 
     private const val VISIBILITY_GRACE_NANOS = 250_000_000L
     private const val HASH_MULTIPLIER = 31
+    private const val PERCENT_SCALE = 100.0
 }
+
+private fun zoomed(length: Int, zoom: Double): Int =
+    if (zoom == 1.0) length else ceil(length * zoom).toInt()
+
+private fun unzoomed(coordinate: Int, zoom: Double): Int =
+    if (zoom == 1.0) coordinate else Math.round(coordinate / zoom).toInt()
+
+private fun edgeMargin(allowsOffScreen: Boolean): Int = if (allowsOffScreen) -OFF_SCREEN_SLACK else EDGE_GAP
+
+private const val EDGE_GAP = 4
+
+private const val OFF_SCREEN_SLACK = 32
 
 private fun isTooltipScrollEnabledForScreen(screen: Screen?, isEnabledInChat: Boolean): Boolean =
     screen !is TooltipScrollExcludedScreen && (screen !is ChatScreen || isEnabledInChat)
